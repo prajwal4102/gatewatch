@@ -23,8 +23,13 @@ function fitLayout() {
   var touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
   var dev = Math.min(screen.width || w, outerWidth > 0 ? outerWidth : Infinity, w);
   var k = (touch && dev >= 280 && dev < 700 && w > dev * 1.25) ? w / dev : 1;
-  root.style.zoom = k === 1 ? '' : String(k);
-  if (k === 1) root.style.removeProperty('--vh'); else root.style.setProperty('--vh', (h / k) + 'px');
+  // the person's own text-size choice (A- / A+), on top of that
+  var steps = [0.76, 0.86, 0.96, 1.08], pick = 1;
+  try { var saved = parseInt(localStorage.getItem('gatewatch.size'), 10); if (saved >= 0 && saved < steps.length) pick = saved; } catch (e) {}
+  k = k * steps[pick];
+  root.dataset.size = pick;
+  root.style.zoom = String(k);
+  root.style.setProperty('--vh', (h / k) + 'px');
   var isWide = w / k >= 960 && !(touch && h > w);
   var changed = root.classList.contains('wide') !== isWide;
   root.classList.toggle('wide', isWide);
@@ -88,6 +93,10 @@ fitLayout();
   .install .iclose { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 18px; border-radius: 50%; }
   .install.help .btn { display: none; }
   .install.help .sub { color: var(--ink); font-size: 15.5px; }
+  html, body { overflow-x: clip; }
+  .sizer { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 18px 0 4px; color: var(--muted); font-size: 15px; }
+  .sizer button { min-width: 56px; height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 700; font-size: 17px; }
+  .sizer button:disabled { opacity: .35; }
   .err { color: var(--closed); font-size: 15.5px; margin-top: 8px; }
   .foot { font-size: 14px; color: var(--muted); text-align: center; margin: 16px 12px 0; }
 
@@ -371,7 +380,8 @@ fitLayout();
 
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
-      <p class="foot" id="ver">Gate Watch · version 5</p>
+      <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
+      <p class="foot" id="ver">Gate Watch · version 6</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -471,6 +481,17 @@ $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => setTab(b
 $('btnAll').onclick = () => setTab('trains');
 function refit() { if (fitLayout()) { if (!$('view').hidden && mapVisible()) drawViewMap(loadCfg()); paint(); } }
 addEventListener('resize', refit);
+function setSize(d) {
+  const now = +document.documentElement.dataset.size, next = Math.max(0, Math.min(3, now + d));
+  localStorage.setItem('gatewatch.size', next);
+  fitLayout();
+  $('btnSmaller').disabled = next === 0; $('btnBigger').disabled = next === 3;
+  if (!$('view').hidden) { if (mapVisible()) drawViewMap(loadCfg()); paint(); }
+  if (viewMap) viewMap.invalidateSize();
+}
+$('btnSmaller').onclick = () => setSize(-1);
+$('btnBigger').onclick = () => setSize(1);
+$('btnSmaller').disabled = +document.documentElement.dataset.size === 0; $('btnBigger').disabled = +document.documentElement.dataset.size === 3;
 addEventListener('orientationchange', () => setTimeout(refit, 250));
 $('btnSetup').onclick = () => { location.hash = '#setup'; };
 $('btnBack').onclick = () => { if (location.hash === '#setup') history.back(); };
