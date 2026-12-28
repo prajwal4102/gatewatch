@@ -226,6 +226,16 @@ function applyRunning(p, meta, run, line, now, track, speeds) {
     // "about to close", not "closed": the estimate stays a little over 3 minutes ahead.
     const soonest = now + travelMs + 3.5 * MIN;
     const scheduledStop = meta.stops.some((x) => x.code === run.code);
+    // A booked halt right next to the gate is short, and the gate is normally kept shut
+    // through it: count the train as arriving, not as "waiting". Only when it has overstayed
+    // (8 minutes) is it treated like any other train held at a station.
+    if (scheduledStop && d <= 3 && run.atMs && now - run.atMs < 8 * MIN) {
+      p.etaMs = now + travelMs;
+      p.held = true;
+      p.atStop = true;
+      p.note = `At ${name}${at ? ' since ' + at : ''}, ${d.toFixed(1)} km away`;
+      return;
+    }
     // A booked stop has a meaningful departure forecast; an unplanned wait does not.
     p.etaMs = scheduledStop ? Math.max(p.etaMs, soonest) : soonest;
     p.held = true;
@@ -370,6 +380,8 @@ async function getPasses(cfg, now) {
       gone: (remembered.get(key) || {}).gone,
       track: (remembered.get(key) || {}).track,
       fix: (remembered.get(key) || {}).fix,
+      closedAt: (remembered.get(key) || {}).closedAt,
+      closedEta: (remembered.get(key) || {}).closedEta,
       pass: {
         number: num,
         startDate: s.train.startDate || null,
@@ -442,6 +454,28 @@ async function getPasses(cfg, now) {
     else if (p.etaMs !== r.pass.etaMs) p.delayMin = Math.round((p.etaMs - p.schedMs) / MIN);   // lateness now follows the real position
   }
   passes = passes.filter((p) => !p.passed && !p.cancelled);
+  // The answer must not step backwards. Once a train has put the gate at "closed", it stays
+  // closed for that train (up to 10 minutes) even if the train is then found standing nearby
+  // or its time slips a little. A big slip (6+ minutes, train not nearby) is a real change.
+  const leadMs = (Number(cfg.lead) || 3) * MIN;
+  for (const p of passes) {
+    const r = recOf.get(p);
+    if (!r) continue;
+    if (p.etaMs - leadMs <= now) {
+      if (!r.closedAt) r.closedAt = now;
+      r.closedEta = p.etaMs;
+      continue;
+    }
+    if (!r.closedAt) continue;
+    const slipped = p.etaMs - r.closedEta;
+    if (now - r.closedAt < 10 * MIN && (p.held || slipped < 6 * MIN)) {
+      p.etaMs = now + leadMs - 20000;       // still inside the closed window
+      p.stuck = true;
+      delete p.waitKm;
+    } else {
+      r.closedAt = null;                    // released: it really is later, or it has waited too long
+    }
+  }
   passes.sort((a, b) => a.etaMs - b.etaMs);
   // Trains confirmed past the gate in the last few minutes, newest first (explains a countdown that jumps).
   const recent = [...remembered.values()]

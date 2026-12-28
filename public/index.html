@@ -431,7 +431,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 11</p>
+      <p class="foot" id="ver">Gate Watch · version 12</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -1033,6 +1033,9 @@ function describe(v, now) {
   }
   if (v.state === 'soon') {
     return { label: 'Closing soon', big: `Closes in ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}`, why: `Train at ${fmtTime(t.etaMs)} · ${tName}${t.note ? ' · ' + t.note : ''}` };
+  }
+  if (t.held || t.stuck) {   // the train is standing close by: no honest countdown exists
+    return { label: 'Gate likely closed', big: 'Train waiting nearby', why: `${tName}${t.note ? ' · ' + t.note : ''}` };
   }
   const left = dur(Math.max(1, Math.round((v.win.to - now) / MIN)));
   const n = v.win.trains.length;

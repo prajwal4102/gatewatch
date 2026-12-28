@@ -57,7 +57,7 @@ async function status(cfg) {
   let blind = false;
   if (SOURCE === 'ntes') {
     const clean = (list) => (Array.isArray(list) ? list.filter((s) => validPoint(s) && validCode(s.code)).slice(0, 12) : []);
-    const r = await getPasses({ gate, s1, s2, sideA: clean(cfg.sideA), sideB: clean(cfg.sideB) }, now);
+    const r = await getPasses({ gate, s1, s2, sideA: clean(cfg.sideA), sideB: clean(cfg.sideB), lead: Number(cfg.lead) || 3 }, now);
     passes = r.passes;
     warnings.push(...r.warnings);
     window = r.window;
