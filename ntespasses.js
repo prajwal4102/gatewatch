@@ -121,6 +121,33 @@ function locateByLine(stops, line) {
   return null;
 }
 
+// ---------- real speeds seen near the gate ----------
+const speedFile = (gateKey) => path.join(CACHE_DIR, 'speed-' + gateKey.replace(/[^A-Za-z0-9.]+/g, '_') + '.json');
+const speedsByGate = new Map();
+function loadSpeeds(gateKey) {
+  if (speedsByGate.has(gateKey)) return speedsByGate.get(gateKey);
+  let v = null;
+  try { v = JSON.parse(fs.readFileSync(speedFile(gateKey), 'utf8')); } catch {}
+  if (!v || !v.train || !v.dir) v = { train: {}, dir: { A: [], B: [] } };
+  v.file = speedFile(gateKey);
+  speedsByGate.set(gateKey, v);
+  return v;
+}
+const median = (list) => {
+  if (!list || list.length < 3) return null;
+  const a = [...list].sort((x, y) => x - y);
+  return a[Math.floor(a.length / 2)];
+};
+function rememberSpeed(speeds, number, dir, kmh) {
+  const v = Math.round(kmh);
+  speeds.train[number] = speeds.train[number] ? Math.round((speeds.train[number] + v) / 2) : v;
+  speeds.dir[dir] = [...(speeds.dir[dir] || []), v].slice(-40);
+  try {
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+    fs.writeFileSync(speeds.file, JSON.stringify({ train: speeds.train, dir: speeds.dir }));
+  } catch {}
+}
+
 // ---------- confirming a train against its real position ----------
 // How far the train still is from the gate (km, negative once it is past), judged from
 // the station it last reported at. Null when that station cannot be placed.
@@ -134,7 +161,7 @@ function kmToGate(run, meta, line) {
 }
 
 // Adjusts one pass using where the train really is. Returns nothing; edits p.
-function applyRunning(p, meta, run, line, now, track) {
+function applyRunning(p, meta, run, line, now, track, speeds) {
   if (!run) return;
   if (run.kind === 'cancelled') { p.cancelled = true; p.note = 'Cancelled'; return; }
   const { first, second } = meta.loc;
@@ -153,12 +180,20 @@ function applyRunning(p, meta, run, line, now, track) {
   }
   const d = kmToGate(run, meta, line);
   if (d == null) return;
+  // Better than the timetable: the speed this train (or, failing that, trains in this
+  // direction) was actually seen doing near this gate on earlier runs.
+  const known = speeds ? speeds.train[p.number] || median(speeds.dir[meta.loc.towards]) : null;
+  if (known) speed = known;
   // Two reports from different stations give the train's real speed, which beats the timetable's.
   if (track && run.atMs) {
     const prev = track.find((t) => t.code !== run.code);
     if (prev && run.kind === 'departed' && run.atMs > prev.atMs && prev.d > d) {
       const seen = (prev.d - d) / ((run.atMs - prev.atMs) / (60 * MIN));
-      if (seen >= 25 && seen <= 130) speed = seen;
+      if (seen >= 25 && seen <= 130) {
+        speed = known ? (seen + known) / 2 : seen;      // today's pace, steadied by earlier days
+        const isNew = !track.length || track[0].code !== run.code;
+        if (speeds && isNew && prev.d <= 30) rememberSpeed(speeds, p.number, meta.loc.towards, seen);   // once per station
+      }
     }
     if (!track.length || track[0].code !== run.code) track.unshift({ code: run.code, atMs: run.atMs, d });
     track.length = Math.min(track.length, 3);
@@ -280,8 +315,12 @@ async function getPasses(cfg, now) {
     if (!at) continue;
     const atOffset = s.useDep ? at.dep ?? at.arr : at.arr ?? at.dep;
     if (atOffset == null) continue;
-    const etaMs = s.expMs + (loc.gateOffset - atOffset) * MIN;
+    let etaMs = s.expMs + (loc.gateOffset - atOffset) * MIN;
     const key = num + '|' + (s.train.startDate || '');
+    // The board's forecast wobbles by a minute or so between refreshes. Hold the earlier
+    // figure unless it has really moved (2 minutes or more), so the answer does not flicker.
+    const before = remembered.get(key);
+    if (before && Math.abs(etaMs - before.pass.etaMs) < 2 * MIN) etaMs = before.pass.etaMs;
     // Two sightings of one train (one per station): prefer the station it has not reached yet on its way to the gate, i.e. the later-fetched and closer one.
     const prev = seenNow.has(key) ? remembered.get(key) : null;
     const closeness = Math.abs(loc.gateOffset - atOffset);
@@ -293,6 +332,7 @@ async function getPasses(cfg, now) {
       meta: { stops, loc },
       gone: (remembered.get(key) || {}).gone,
       track: (remembered.get(key) || {}).track,
+      fix: (remembered.get(key) || {}).fix,
       pass: {
         number: num,
         startDate: s.train.startDate || null,
@@ -330,16 +370,37 @@ async function getPasses(cfg, now) {
     .filter((p) => p.startDate && p.etaMs > now - 10 * MIN && p.etaMs < now + 25 * MIN)
     .sort((a, b) => Math.abs(a.etaMs - now) - Math.abs(b.etaMs - now))
     .slice(0, MAX_RUNNING);
+  // What was last learned about a train is kept and reused whenever a fresh check is not
+  // made (or fails), so a train never slips back from "confirmed" to the rougher forecast.
+  const reuse = (p, r) => {
+    const f = r.fix;
+    if (!f) return;
+    if (f.kind === 'confirmed' && now - f.at < 20 * MIN) {
+      p.etaMs = f.etaMs; p.source = 'live-position'; p.confirmed = true; p.note = f.note;
+      p.delayMin = Math.round((p.etaMs - p.schedMs) / MIN);
+    } else if (f.kind === 'held' && now - f.at < 5 * MIN) {
+      p.etaMs = f.waitKm != null ? now + f.ahead : Math.max(p.etaMs, now + f.ahead);
+      p.held = true; p.note = f.note; if (f.waitKm != null) p.waitKm = f.waitKm;
+    } else if (f.kind === 'bound' && now - f.at < 20 * MIN) {
+      p.etaMs = Math.max(p.etaMs, f.minEta); p.note = f.note;
+    }
+  };
+  const dueSet = new Set(due);
+  for (const p of passes) if (!dueSet.has(p)) reuse(p, recOf.get(p));
   for (const p of due) {
     const r = recOf.get(p);
     try {
       r.track = r.track || [];
       const close = p.etaMs - now < 8 * MIN && p.etaMs - now > -3 * MIN;   // close trains are re-checked more often
-      applyRunning(p, r.meta, await ntes.running(p.number, p.startDate, close ? 25000 : 60000), line, now, r.track);
+      applyRunning(p, r.meta, await ntes.running(p.number, p.startDate, close ? 25000 : 60000), line, now, r.track, loadSpeeds(gateKey));
     } catch (e) {
       if (/human check/.test(e.message)) { warnings.push(e.message); break; }
-      continue;                                // position unknown: keep the board's forecast
+      reuse(p, r);                             // could not check this time: keep what was last learned
+      continue;
     }
+    r.fix = p.confirmed ? { kind: 'confirmed', etaMs: p.etaMs, note: p.note, at: now }
+      : p.held ? { kind: 'held', ahead: p.etaMs - now, waitKm: p.waitKm, note: p.note, at: now }
+      : p.note ? { kind: 'bound', minEta: p.etaMs, note: p.note, at: now } : null;
     if (p.passed || p.cancelled) { r.gone = true; if (p.passed) { r.goneAt = now; r.goneNote = p.note; } }
     else if (p.etaMs !== r.pass.etaMs) p.delayMin = Math.round((p.etaMs - p.schedMs) / MIN);   // lateness now follows the real position
   }
