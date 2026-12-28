@@ -416,7 +416,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 9</p>
+      <p class="foot" id="ver">Gate Watch · version 10</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -1261,7 +1261,7 @@ async function refreshAlerts() {
 }
 // With push on, the server sends the alerts; this in-app one is only the fallback.
 async function pushNote(title, body) {
-  const opts = { body, tag: 'gatewatch', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' };
+  const opts = { body, tag: 'gatewatch', icon: '/icons/icon-192.png', badge: '/icons/badge-96.png' };
   try {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
     if (reg && reg.showNotification) return await reg.showNotification(title, opts);

@@ -1,7 +1,7 @@
 // Gate Watch offline worker: keeps the app's own files so it opens instantly
 // and without a connection. Train data (/api) is never cached here.
-const CACHE = 'gatewatch-v9';
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'gatewatch-v10';
+const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-96.png'];
 const LIBS = ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 
 self.addEventListener('install', (e) => {
@@ -42,7 +42,7 @@ self.addEventListener('push', (e) => {
   try { m = e.data ? e.data.json() : {}; } catch {}
   e.waitUntil(self.registration.showNotification(m.title || 'Gate Watch', {
     body: m.body || '', tag: m.tag || 'gatewatch', renotify: true,
-    icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+    icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',   // badge: white shape only, as Android requires
     vibrate: m.state === 'open' ? [200, 100, 200] : [300],
   }));
 });

@@ -130,7 +130,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, source: SOURCE });
     // files the installed app (PWA) needs
-    const STATIC = { '/manifest.webmanifest': 'application/manifest+json', '/sw.js': 'text/javascript', '/icons/icon-192.png': 'image/png', '/icons/icon-512.png': 'image/png' };
+    const STATIC = { '/manifest.webmanifest': 'application/manifest+json', '/sw.js': 'text/javascript', '/icons/icon-192.png': 'image/png', '/icons/icon-512.png': 'image/png', '/icons/badge-96.png': 'image/png' };
     if (req.method === 'GET' && STATIC[url.pathname]) {
       res.writeHead(200, { 'Content-Type': STATIC[url.pathname], 'Cache-Control': 'no-cache' });
       return res.end(fs.readFileSync(path.join(__dirname, 'public', url.pathname)));
