@@ -130,7 +130,9 @@ const gateKey = (c) => [c.gate.lat.toFixed(5), c.gate.lng.toFixed(5), c.s1.code,
 
 function subscribe(body, origin) {
   const s = body && body.sub;
-  const cfg = cleanCfg(body && body.cfg);
+  // one phone can follow several gates (its favourites)
+  const cfgs = (Array.isArray(body && body.cfgs) ? body.cfgs : [body && body.cfg]).slice(0, 6).map(cleanCfg).filter(Boolean);
+  const cfg = cfgs[0];
   const bad = (m) => Object.assign(new Error(m), { status: 400 });
   if (!s || typeof s.endpoint !== 'string' || s.endpoint.length > 1000 || !allowedEndpoint(s.endpoint)) throw bad('This browser\'s alert service is not supported.');
   if (!s.keys || fromB64u(s.keys.p256dh).length !== 65 || fromB64u(s.keys.auth).length !== 16) throw bad('The alert subscription is incomplete.');
@@ -140,28 +142,28 @@ function subscribe(body, origin) {
   if (!okOrigin) throw bad('Alerts need the secure (https) site.');
   const p = (body && body.prefs) || {};
   const list = loadSubs();
-  let rec = list.find((x) => x.endpoint === s.endpoint);
-  const key = gateKey(cfg);
-  if (!rec) {
-    if (list.length >= MAX_SUBS) throw Object.assign(new Error('Alerts are full right now. Try again later.'), { status: 503 });
-    if (!list.some((x) => x.key === key) && new Set(list.map((x) => x.key)).size >= MAX_GATES) throw Object.assign(new Error('Too many gates are being watched right now. Try again later.'), { status: 503 });
-    rec = { endpoint: s.endpoint };
-    list.push(rec);
-  }
-  if (rec.key !== key) { rec.last = null; rec.sentAt = 0; }   // a new gate starts fresh
-  Object.assign(rec, {
-    p256dh: s.keys.p256dh, auth: s.keys.auth, origin: okOrigin, cfg, key,
-    prefs: { soon: p.soon !== false, closed: p.closed !== false, open: p.open !== false, quiet: p.quiet === true },
-    seen: Date.now(),
+  const mine = list.filter((x) => x.endpoint === s.endpoint);
+  const others = list.filter((x) => x.endpoint !== s.endpoint);
+  const wanted = [...new Map(cfgs.map((c) => [gateKey(c), c])).entries()];
+  if (others.length + wanted.length > MAX_SUBS) throw Object.assign(new Error('Alerts are full right now. Try again later.'), { status: 503 });
+  if (new Set([...others.map((x) => x.key), ...wanted.map(([k]) => k)]).size > MAX_GATES) throw Object.assign(new Error('Too many gates are being watched right now. Try again later.'), { status: 503 });
+  const recs = wanted.map(([key, c]) => {
+    const old = mine.find((x) => x.key === key) || {};      // a gate already followed keeps its state
+    return {
+      endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, origin: okOrigin, cfg: c, key,
+      prefs: { soon: p.soon !== false, closed: p.closed !== false, open: p.open !== false, quiet: p.quiet === true },
+      last: old.last || null, sentAt: old.sentAt || 0, sentKind: old.sentKind || null, seen: Date.now(),
+    };
   });
+  subs = [...others, ...recs];
   saveSubs();
-  return { ok: true };
+  return { ok: true, gates: recs.length };
 }
 
 function unsubscribe(body) {
   const list = loadSubs();
-  const i = list.findIndex((x) => x.endpoint === (body && body.endpoint));
-  if (i >= 0) { list.splice(i, 1); saveSubs(); }
+  const keep = list.filter((x) => x.endpoint !== (body && body.endpoint));
+  if (keep.length !== list.length) { subs = keep; saveSubs(); }
   return { ok: true };
 }
 
@@ -236,6 +238,7 @@ async function tick(status) {
     for (const members of groups.values()) {
       let r;
       try { r = await status(members[0].cfg); } catch { continue; }            // train site unreachable: say nothing rather than guess
+      if (r.blind) continue;                                                   // no data for this gate: say nothing
       const v = judge(r.upcoming || [], r.now, r.opts);
       for (const s of members) {
         const gapMin = v.win ? (v.win.from - r.now) / MIN : 0;
@@ -244,8 +247,8 @@ async function tick(status) {
         if (!kind || !s.prefs[kind] || (s.prefs.quiet && isNight(r.now))) continue;
         if (r.now - (s.sentAt || 0) < 90000 && s.sentKind === kind) continue;   // never repeat the same alert within 90 s
         const w = wording(v, r.now, s.cfg.gate.label, kind);
-        const out = await sendPush(s, { title: w.title.charAt(0).toUpperCase() + w.title.slice(1), body: w.body, tag: 'gatewatch', state: v.state });
-        if (out === 'gone') { subs = subs.filter((x) => x !== s); dirty = true; } else if (out === 'ok') { s.sentAt = r.now; s.sentKind = kind; dirty = true; }
+        const out = await sendPush(s, { title: w.title.charAt(0).toUpperCase() + w.title.slice(1), body: w.body, tag: 'gatewatch-' + crypto.createHash('sha1').update(s.key).digest('hex').slice(0, 8), state: v.state });
+        if (out === 'gone') { subs = subs.filter((x) => x.endpoint !== s.endpoint); dirty = true; } else if (out === 'ok') { s.sentAt = r.now; s.sentKind = kind; dirty = true; }
       }
     }
     if (dirty) saveSubs();

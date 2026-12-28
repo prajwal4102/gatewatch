@@ -14,6 +14,7 @@ const IST = 330 * MIN;
 // drops off a station's board once it leaves that station, which is exactly when
 // it is heading for the gate.
 const rememberedByGate = new Map(); // one memory per gate and station pair
+const noBoard = new Map();          // station code -> when it was last found to have no live board
 
 // Clock minutes -> the absolute time nearest to "ref" with that clock reading (IST).
 function nearestTime(clockMin, ref) {
@@ -262,11 +263,27 @@ async function getPasses(cfg, now) {
   if (!rememberedByGate.has(gateKey)) rememberedByGate.set(gateKey, loadRemembered(gateKey, now));
   const remembered = rememberedByGate.get(gateKey);
 
+  // Small stations often have no live board. Then use the next station along the line on
+  // that side, so the gate is not wrongly shown as having no trains.
   const boards = [];
-  for (const s of [s1, s2]) {
-    const b = await ntes.board(s.code, '', BOARD_HOURS);
-    if (!b.recognised) warnings.push(`NTES did not return a board for ${s.code}.`);
-    boards.push({ station: s, ...b });
+  for (const [primary, side] of [[s1, sideA], [s2, sideB]]) {
+    const candidates = [primary, ...side.filter((s) => s.code !== primary.code)].slice(0, 6);
+    let got = null;
+    for (const s of candidates) {
+      if (Date.now() - (noBoard.get(s.code) || 0) < 6 * 60 * MIN) continue;
+      const b = await ntes.board(s.code, '', BOARD_HOURS);
+      if (b.recognised) { got = { station: s, ...b }; break; }
+      noBoard.set(s.code, Date.now());
+    }
+    // Express trains only appear on the boards of stations where they stop, so also read
+    // the nearest junction on this side when it is not the station already used.
+    const jn = side.find((s) => /junction|\bjn\b/i.test(s.name || ''));
+    if (jn && (!got || got.station.code !== jn.code) && Date.now() - (noBoard.get(jn.code) || 0) >= 6 * 60 * MIN) {
+      const b = await ntes.board(jn.code, '', BOARD_HOURS);
+      if (b.recognised) boards.push({ station: jn, ...b }); else noBoard.set(jn.code, Date.now());
+    }
+    if (got) boards.push(got);
+    else if (!boards.length) warnings.push(`The railway has no live board for ${primary.name || primary.code} or the stations near it, so trains from that side may be missing.`);
   }
 
   // One entry per train and station, nearest in time first.
@@ -433,7 +450,7 @@ async function getPasses(cfg, now) {
     .map((r) => ({ number: r.pass.number, name: r.pass.name, note: r.goneNote, atMs: r.goneAt }));
   const fast = passes.some((p) => p.etaMs - now < 8 * MIN && p.etaMs - now > -3 * MIN);
   saveRemembered(gateKey, remembered, now);
-  return { passes, warnings, recent, fast, window: { fromMs: now - 30 * MIN, toMs: now + BOARD_HOURS * 60 * MIN } };
+  return { passes, warnings, recent, fast, blind: boards.length === 0, window: { fromMs: now - 30 * MIN, toMs: now + BOARD_HOURS * 60 * MIN } };
 }
 
 module.exports = { getPasses, locateGate, locateByLine, learnLine, nearestTime, applyRunning, kmToGate };

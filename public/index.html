@@ -110,6 +110,15 @@ fitLayout();
   #alMore[aria-disabled="true"] { opacity: .4; pointer-events: none; }
   #alMsg { min-height: 1.4em; color: var(--ink); font-weight: 600; }
   #alMsg.bad { color: var(--closed); }
+  .fav { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .fav .go { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; width: 100%; min-height: 64px; padding: 10px 14px; border-radius: 14px; background: var(--soft); border: 1.5px solid var(--line); color: var(--ink); }
+  .fav.on .go { border-color: var(--accent); background: var(--accent-soft); }
+  .fav .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); }
+  .fav .dot.open { background: var(--open); } .fav .dot.soon { background: var(--soon); } .fav .dot.closed { background: var(--closed); }
+  .fav .nm { font-weight: 650; font-size: 16.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fav .stt { font-size: 14.5px; color: var(--muted); }
+  .fav .stt b { color: var(--ink); }
+  .fav .rm { width: 44px; height: 44px; border-radius: 50%; border: 0; background: none; color: var(--muted); font-size: 18px; }
   .sizer { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 18px 0 4px; color: var(--muted); font-size: 15px; }
   .sizer button { min-width: 56px; height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 700; font-size: 17px; }
   .sizer button:disabled { opacity: .35; }
@@ -294,8 +303,8 @@ fitLayout();
 <div class="notice" id="notice" role="status" hidden></div>
 <div class="sheetwrap" id="alertSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alertTitle">
-    <h2 id="alertTitle">Alerts for your gate</h2>
-    <p class="sub" id="alertIntro">Get a message on this phone when the gate changes, even with the app closed.</p>
+    <h2 id="alertTitle">Alerts for your gates</h2>
+    <p class="sub" id="alertIntro">Get a message on this phone when any of your saved gates changes, even with the app closed.</p>
     <label class="tog main"><span>Send me alerts</span><input type="checkbox" id="alOn"></label>
     <div id="alMore">
       <label class="tog"><span>About to close<small>about 10 minutes before a train</small></span><input type="checkbox" id="alSoon" checked></label>
@@ -385,6 +394,12 @@ fitLayout();
           </div>
         </div>
 
+        <div class="card" id="favCard">
+          <h2 style="margin-bottom:2px">My gates</h2>
+          <div class="sub" style="margin-bottom:12px">Tap a gate to see it in full.</div>
+          <div id="favList"></div>
+          <button class="linkbtn" id="btnAddGate">+ Add another gate</button>
+        </div>
         <div class="card">
           <h2 style="margin-bottom:2px">Trains coming to the gate</h2>
           <div class="sub" style="margin-bottom:14px">In the next 30 minutes</div>
@@ -416,7 +431,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 10</p>
+      <p class="foot" id="ver">Gate Watch · version 11</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -678,6 +693,7 @@ const stnIcon = (code) => L.divIcon({ className: 'stnwrap', html: `<div class="s
 
 // ================= choosing a gate =================
 function roadLabel(c) {
+  if (c.name) return c.name;
   if (c.roadName) return c.roadName;
   const kind = { primary: 'main road', secondary: 'main road', tertiary: 'main road', trunk: 'highway', residential: 'residential street', service: 'service road', footway: 'footpath', path: 'path', track: 'track', unclassified: 'minor road', pedestrian: 'pedestrian way' }[c.roadKind];
   return 'Unnamed ' + (kind || 'road');
@@ -835,7 +851,76 @@ function cfgForCrossing(c) {
     lead: mine.lead || 3, clear: mine.clear || 2,
   };
 }
+// ---------- my gates (favourites) ----------
+// Several gates can be saved. One is shown in full; the rest are listed with their live state.
+const FAV_KEY = 'gatewatch.gates', MAX_FAVS = 6;
+const favs = () => { try { const a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return Array.isArray(a) ? a.filter((c) => c && c.gate && c.s1 && c.s2) : []; } catch { return []; } };
+const saveFavs = (a) => localStorage.setItem(FAV_KEY, JSON.stringify(a));
+const favData = new Map();   // latest answer for each saved gate that is not the one on screen
+function addFav(cfg) {
+  const a = favs(), k = gateKey(cfg), i = a.findIndex((x) => gateKey(x) === k);
+  if (i >= 0) a[i] = cfg; else { if (a.length >= MAX_FAVS) a.shift(); a.push(cfg); }
+  saveFavs(a);
+}
+function removeFav(k) {
+  saveFavs(favs().filter((x) => gateKey(x) !== k));
+  favData.delete(k);
+  paintFavs();
+  refreshAlerts();
+}
+function paintFavs() {
+  const box = $('favList');
+  if (!box) return;
+  const now = Date.now(), cur = loadCfg(), curKey = cur ? gateKey(cur) : null;
+  box.textContent = '';
+  for (const c of favs()) {
+    const k = gateKey(c), mine = k === curKey;
+    const j = mine ? (lastKey === k ? last : null) : (favData.get(k) || {}).j;
+    let state = '', text = 'Checking…';
+    if (j) {
+      const v = judge(j.upcoming.filter((p) => p.etaMs + j.opts.clear * MIN >= now), now, j.opts);
+      state = j.blind ? '' : v.state; text = j.blind ? 'No live data' : describe(v, now).big;
+    }
+    const row = el('div', 'fav' + (mine ? ' on' : ''));
+    const go = el('button', 'go'); go.type = 'button';
+    const txt = el('div');
+    const stt = el('div', 'stt'); stt.append(el('b', null, text), mine ? ' · showing now' : '');
+    txt.append(el('div', 'nm', c.gate.label || 'Gate'), stt);
+    go.append(el('span', 'dot ' + state), txt);
+    go.onclick = () => { if (!mine) watchGate(c); else scrollTo(0, 0); };
+    row.append(go);
+    if (!mine) {
+      const rm = el('button', 'rm', '✕'); rm.type = 'button'; rm.setAttribute('aria-label', 'Remove ' + (c.gate.label || 'gate'));
+      rm.onclick = () => removeFav(k);
+      row.append(rm);
+    }
+    box.append(row);
+  }
+  $('btnAddGate').hidden = favs().length >= MAX_FAVS;
+}
+let favBusy = false;
+async function refreshFavs() {
+  if (favBusy || document.hidden) return;
+  favBusy = true;
+  try {
+    const cur = loadCfg(), curKey = cur ? gateKey(cur) : null;
+    for (const c of favs()) {
+      const k = gateKey(c);
+      if (k === curKey) continue;
+      const have = favData.get(k);
+      if (have && Date.now() - have.at < 55000) continue;
+      try {
+        const r = await fetch('/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+        const j = await r.json();
+        if (r.ok) favData.set(k, { j, at: Date.now() });
+      } catch {}
+      paintFavs();
+    }
+  } finally { favBusy = false; }
+}
 function watchGate(cfg) {
+  if (last && lastKey) favData.set(lastKey, { j: last, at: lastAt });   // keep the gate we are leaving up to date in the list
+  addFav(cfg);
   localStorage.setItem(KEY, JSON.stringify(cfg));
   if (pickMap) pickMap.closePopup();
   if (viewMap) viewMap.closePopup();
@@ -884,7 +969,8 @@ async function gatePopup(map, c, title, cfg, watch) {
     }
     if (seq !== popSeq) return; // another gate was tapped meanwhile
     const v = judge(j.upcoming, j.now, j.opts);
-    const d = describe(v, j.now);
+    const d = j.blind ? BLIND : describe(v, j.now);
+    if (j.blind) v.state = 'none';
     const learning = (j.warnings || []).some((w) => /Still learning/.test(w));
     st.className = 'st ' + v.state;
     small.textContent = d.label;
@@ -929,6 +1015,8 @@ function judge(passes, now, opts) {
   if (w.from - now <= 10 * MIN) return { state: 'soon', win: w };
   return { state: 'open', win: w };
 }
+// When the railway has no live board near a gate, the honest answer is "unknown".
+const BLIND = { label: 'No live data', big: 'Cannot tell', why: 'The railway has no live board for the stations near this gate.' };
 // Words for a verdict: used by the big answer and by the map pop-ups.
 function describe(v, now) {
   const t = v.win && v.win.trains[0];
@@ -971,11 +1059,13 @@ function paint() {
   const now = last.now + (Date.now() - lastAt); // server clock, ticking
   const passes = last.upcoming.filter((p) => p.etaMs + last.opts.clear * MIN >= now);
   const v = judge(passes, now, last.opts);
-  const d = describe(v, now);
+  const d = last.blind ? BLIND : describe(v, now);
+  if (last.blind) v.state = 'none';
   $('answer').className = 'answer ' + v.state;
   $('aState').textContent = d.label;
   $('aBig').textContent = d.big;
   $('aWhy').textContent = d.why;
+  paintFavs();
   const gone = (last.recent || []).find((x) => now - x.atMs < 6 * MIN);
   $('aPassed').hidden = !gone;
   if (gone) $('aPassed').textContent = `Just passed: ${gone.number} ${gone.name || ''}`.trim();
@@ -1149,7 +1239,7 @@ function paintViewGates(cfg) {
       .bindTooltip(roadLabel(c), { direction: 'top', offset: [0, -34] })
       .on('click', () => {
         const next = cfgForCrossing(c);
-        gatePopup(viewMap, c, roadLabel(c), next, { label: 'Make this my gate', run: () => watchGate(next) });
+        gatePopup(viewMap, c, roadLabel(c), next, { label: 'Add to my gates', run: () => watchGate(next) });
       }).addTo(viewLayer);
   });
   L.marker([cfg.gate.lat, cfg.gate.lng], { icon: pinIcon('★', true), zIndexOffset: 1000 })
@@ -1194,7 +1284,8 @@ async function syncAlerts(create) {
     const reg = await navigator.serviceWorker.ready;
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
   }
-  await postJson('/api/push/subscribe', { sub: sub.toJSON(), cfg, prefs: alertPrefs() });
+  const all = [cfg, ...favs().filter((c) => gateKey(c) !== gateKey(cfg))];   // alerts cover every saved gate
+  await postJson('/api/push/subscribe', { sub: sub.toJSON(), cfg, cfgs: all, prefs: alertPrefs() });
   return true;
 }
 async function alertsOff() {
@@ -1231,7 +1322,8 @@ $('alOn').onchange = async () => {
     if (perm !== 'granted') throw new Error('Notifications are blocked for this app. Allow them in the phone\'s settings, then try again.');
     await syncAlerts(true);
     localStorage.setItem(ALERT_KEY, '1');
-    alertMsg('Alerts are on for ' + (loadCfg().gate.label || 'your gate') + '.');
+    const n = favs().length;
+    alertMsg(n > 1 ? `Alerts are on for your ${n} gates.` : 'Alerts are on for ' + (loadCfg().gate.label || 'your gate') + '.');
   } catch (e) {
     localStorage.setItem(ALERT_KEY, '0');
     alertMsg(e.message || 'Could not turn alerts on.', true);
@@ -1269,7 +1361,7 @@ async function pushNote(title, body) {
   } catch {}
 }
 async function notify(state, big, why) {
-  if (!alertsOn()) return;
+  if (!alertsOn() || state === 'none') return;
   if (await currentSub().catch(() => null)) return;
   pushNote({ soon: 'Gate closing soon', closed: 'Gate likely closed', open: 'Gate likely open again' }[state], `${big}. ${why}`);
 }
@@ -1279,7 +1371,10 @@ refreshAlerts();
 $('btnRefresh').onclick = refresh;
 setInterval(paint, 5000);                                                              // countdowns tick on their own
 // fresh data every minute, or every 20 seconds while a train is close to the gate
-setInterval(() => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt >= (last && last.fast ? 20000 : 58000)) refresh(); }, 10000);
+setInterval(() => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt >= (last && last.fast ? 20000 : 58000)) refresh(); if (!$('view').hidden) refreshFavs(); }, 10000);
+$('btnAddGate').onclick = () => { location.hash = '#setup'; };
+if (!favs().length && loadCfg()) saveFavs([loadCfg()]);   // the gate saved before favourites existed
+paintFavs(); refreshFavs();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt > 45000) refresh(); });
 addEventListener('online', () => { if (!$('view').hidden) refresh(); });
 addEventListener('offline', () => { if (!$('view').hidden && last) notice(`You are offline. Showing the answer from ${fmtTime(last.now)}.`); });

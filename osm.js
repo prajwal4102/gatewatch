@@ -66,6 +66,10 @@ way(bn.lc)["railway"="rail"];
 out geom;
 way(bn.lc)["highway"];
 out body;
+node(around.lc:2000)["place"]["name"];
+out body;
+way(around.lc:250)["highway"]["name"];
+out tags center;
 nwr["railway"~"^(station|halt)$"](around:${radiusM + 25000},${lat},${lng});
 out center;`;
   const data = await overpass(q);
@@ -75,10 +79,16 @@ out center;`;
   const railWays = [];
   const roadWays = [];
   const stations = [];
+  const places = [];      // named localities, to name gates on unnamed roads
+  const namedRoads = [];  // named roads close to a crossing
   for (const el of data.elements || []) {
     const t = el.tags || {};
     if (el.type === 'node' && t.railway === 'level_crossing') {
-      lcNodes.push({ id: el.id, lat: el.lat, lng: el.lon });
+      lcNodes.push({ id: el.id, lat: el.lat, lng: el.lon, name: t['name:en'] || t.name || null, ref: t.ref || null });
+    } else if (el.type === 'node' && t.place && (t['name:en'] || t.name)) {
+      if (/^(suburb|neighbourhood|quarter|village|hamlet|locality|town)$/.test(t.place)) places.push({ name: t['name:en'] || t.name, lat: el.lat, lng: el.lon });
+    } else if (el.type === 'way' && t.highway && el.center) {
+      if ((t['name:en'] || t.name) && !/^(service|footway|path|track|steps)$/.test(t.highway)) namedRoads.push({ name: t['name:en'] || t.name, lat: el.center.lat, lng: el.center.lon });
     } else if (el.type === 'way' && t.railway === 'rail') {
       railWays.push(el);
     } else if (el.type === 'way' && t.highway) {
@@ -95,8 +105,8 @@ out center;`;
   const clusters = [];
   for (const n of lcNodes) {
     const c = clusters.find((c) => distM(c, n) < 80);
-    if (c) c.nodeIds.push(n.id);
-    else clusters.push({ lat: n.lat, lng: n.lng, nodeIds: [n.id] });
+    if (c) { c.nodeIds.push(n.id); c.name = c.name || n.name; c.ref = c.ref || n.ref; }
+    else clusters.push({ lat: n.lat, lng: n.lng, nodeIds: [n.id], name: n.name, ref: n.ref });
   }
 
   // Same station is often mapped twice (node + building): keep one per code/name.
@@ -148,10 +158,24 @@ out center;`;
     sides.a.sort((x, y) => x.distKm - y.distKm);
     sides.b.sort((x, y) => x.distKm - y.distKm);
 
+    // A name people would recognise: the gate's own name, else its road, else the locality
+    // it is in, else a named road right next to it.
+    const nearest = (list, maxM) => {
+      let best = null;
+      for (const x of list) { const d = distM(c, x); if (d <= maxM && (!best || d < best.d)) best = { ...x, d }; }
+      return best;
+    };
+    const place = nearest(places, 2000);
+    const sideRoad = nearest(namedRoads.filter((r) => r.name !== roadName), 250);
+    const name = c.name || roadName || (place ? `${place.name} gate` : null) || (sideRoad ? `Gate near ${sideRoad.name}` : null) || (c.ref ? `Gate LC ${c.ref}` : null);
+
     return {
       lat: c.lat,
       lng: c.lng,
       tracks: c.nodeIds.length,
+      name,
+      place: place ? place.name : null,
+      sideRoad: sideRoad ? sideRoad.name : null,
       roadName,
       roadKind: road && road.tags ? road.tags.highway : null,
       distFromYouKm: +(distM(here, c) / 1000).toFixed(2),
@@ -162,6 +186,15 @@ out center;`;
   });
 
   crossings.sort((x, y) => x.distFromYouKm - y.distFromYouKm);
+  // Two gates in one locality would get the same name: tell them apart by the road beside them.
+  const count = {};
+  for (const c of crossings) if (c.name) count[c.name] = (count[c.name] || 0) + 1;
+  const used = {};
+  for (const c of crossings) {
+    if (!c.name || count[c.name] < 2) continue;
+    used[c.name] = (used[c.name] || 0) + 1;
+    c.name = c.sideRoad && !c.name.includes(c.sideRoad) ? `${c.name} · ${c.sideRoad}` : `${c.name} ${used[c.name]}`;
+  }
   return { crossings: crossings.slice(0, 25) };
 }
 
