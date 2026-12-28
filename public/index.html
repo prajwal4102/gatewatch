@@ -61,6 +61,14 @@
   #setup { max-width: 640px; margin: 0 auto; }
   .card { background: var(--card); border-radius: 22px; box-shadow: var(--shadow); padding: 20px; margin-bottom: 16px; }
   .card h2 { font-size: 18px; margin: 0 0 16px; font-weight: 700; }
+  .install { background: var(--card); border: 2px solid var(--accent); border-radius: 20px; box-shadow: var(--shadow); padding: 14px 44px 14px 14px; margin: 0 auto 16px; max-width: 640px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: relative; }
+  .install img { border-radius: 13px; flex: none; }
+  .install .itxt { flex: 1 1 150px; min-width: 0; }
+  .install .ih { font-weight: 750; font-size: 17px; }
+  .install .btn { min-height: 48px; padding: 10px 22px; }
+  .install .iclose { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 18px; border-radius: 50%; }
+  .install.help .btn { display: none; }
+  .install.help .sub { color: var(--ink); font-size: 15.5px; }
   .err { color: var(--closed); font-size: 15.5px; margin-top: 8px; }
   .foot { font-size: 14px; color: var(--muted); text-align: center; margin: 16px 12px 0; }
 
@@ -244,6 +252,15 @@
 <div class="notice" id="notice" role="status" hidden></div>
 
 <main>
+  <div class="install" id="installCard" hidden>
+    <img src="/icons/icon-192.png" alt="" width="52" height="52">
+    <div class="itxt">
+      <div class="ih">Install Gate Watch</div>
+      <div class="sub" id="installMsg">Put it on your home screen and open it like any app.</div>
+    </div>
+    <button class="btn" id="btnInstall">Install</button>
+    <button class="iclose" id="btnInstallClose" aria-label="Hide this">✕</button>
+  </div>
   <!-- ============ Choose a gate ============ -->
   <section id="setup" hidden>
     <div class="card">
@@ -338,8 +355,7 @@
 
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
-      <p class="foot" id="ver">Gate Watch · version 3</p>
-      <p class="foot"><button class="linkbtn" id="btnInstall" hidden style="width:auto;padding:10px 18px;margin-top:0">Install Gate Watch as an app</button></p>
+      <p class="foot" id="ver">Gate Watch · version 4</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -1099,10 +1115,33 @@ if ('serviceWorker' in navigator) {
   let hadWorker = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadWorker) location.reload(); hadWorker = true; });
 }
+// The install card shows in the browser, never inside the installed app.
+const INSTALL_KEY = 'gatewatch.installHidden';
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let installEvent = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; $('btnInstall').hidden = false; });
-addEventListener('appinstalled', () => { $('btnInstall').hidden = true; });
-$('btnInstall').onclick = async () => { if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice; installEvent = null; $('btnInstall').hidden = true; };
+function paintInstall() { $('installCard').hidden = isInstalled() || localStorage.getItem(INSTALL_KEY) === '1'; }
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; paintInstall(); });
+addEventListener('appinstalled', () => { localStorage.setItem(INSTALL_KEY, '1'); paintInstall(); });
+$('btnInstallClose').onclick = () => { localStorage.setItem(INSTALL_KEY, '1'); paintInstall(); };
+$('btnInstall').onclick = async () => {
+  if (installEvent) {                       // the browser offers its own install prompt
+    installEvent.prompt();
+    const choice = await installEvent.userChoice;
+    installEvent = null;
+    if (choice && choice.outcome === 'accepted') { localStorage.setItem(INSTALL_KEY, '1'); paintInstall(); }
+    return;
+  }
+  // No prompt available here: tell the person where the browser keeps it.
+  const ua = navigator.userAgent;
+  const steps = /iPhone|iPad|iPod/.test(ua)
+    ? 'In Safari, tap the Share button (the square with an arrow), then "Add to Home Screen".'
+    : /Android/.test(ua)
+      ? 'Tap the browser menu (⋮ at the top right), then "Add to Home screen" or "Install app".'
+      : 'Use the install icon at the right end of the address bar, or the browser menu → "Install Gate Watch".';
+  $('installMsg').textContent = steps;
+  $('installCard').classList.add('help');
+};
+paintInstall();
 
 route();
 </script>
