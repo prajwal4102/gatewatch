@@ -165,6 +165,17 @@ function applyRunning(p, meta, run, line, now, track) {
   }
   if (d < 0) { p.passed = true; p.note = `Already past the gate (${run.kind === 'arrived' ? 'reached' : 'left'} ${name} ${at})`.trim(); return; }
   const travelMs = (d / speed) * 60 * MIN;
+  // Has it cleared its last booked stop before the gate? Only then is the rest of the run
+  // non-stop, so only then can the gate be timed from where the train is now.
+  const dFirst = kmToGate({ code: first.code }, meta, line);
+  const nonStop = dFirst != null && d <= dFirst + 0.3;
+  if (!nonStop) {
+    // Still has a booked stop (or more) before the gate: keep the board's forecast, which
+    // includes those halts. Just never earlier than the train could physically arrive.
+    p.etaMs = Math.max(p.etaMs, (run.atMs || now) + (d / 100) * 60 * MIN);
+    p.note = run.kind === 'departed' ? `Left ${name} ${at}`.trim() : `At ${name}${at ? ' since ' + at : ''}`;
+    return;
+  }
   if (run.kind === 'departed' && run.atMs) {
     if (d <= 15) {                                      // close enough to time it from the real departure
       p.etaMs = run.atMs + travelMs;
