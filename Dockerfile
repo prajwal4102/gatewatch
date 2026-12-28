@@ -2,7 +2,7 @@
 FROM node:22-alpine
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=5178 CACHE_DIR=/data
 WORKDIR /app
-COPY package.json server.js engine.js ntes.js ntespasses.js osm.js railradar.js ./
+COPY package.json server.js push.js feedback.js engine.js ntes.js ntespasses.js osm.js railradar.js ./
 COPY public ./public
 RUN mkdir -p /data && chown node:node /data
 USER node

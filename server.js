@@ -8,6 +8,7 @@ const { findCrossings, distM } = require('./osm');
 const rr = require('./railradar');
 const { getPasses } = require('./ntespasses');
 const push = require('./push');
+const feedback = require('./feedback');
 const { MIN, istDate, addDays, passesFromBetween, applyLive, evaluate } = require('./engine');
 
 const PORT = Number(process.env.PORT) || 5178;
@@ -158,6 +159,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/push/key') return send(res, 200, { key: push.publicKey() });
     if (req.method === 'POST' && url.pathname === '/api/push/subscribe') return send(res, 200, push.subscribe(await readJson(req), req.headers.origin || ''));
     if (req.method === 'POST' && url.pathname === '/api/push/unsubscribe') return send(res, 200, push.unsubscribe(await readJson(req)));
+    if (req.method === 'POST' && url.pathname === '/api/feedback') return send(res, 200, await feedback.add(await readJson(req), status));
     if (req.method === 'POST' && url.pathname === '/api/push/test') return send(res, 200, await push.test(await readJson(req)));
     if (req.method === 'POST' && url.pathname === '/api/status') {
       return send(res, 200, await status(await readJson(req)));

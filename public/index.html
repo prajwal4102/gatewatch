@@ -110,6 +110,10 @@ fitLayout();
   #alMore[aria-disabled="true"] { opacity: .4; pointer-events: none; }
   #alMsg { min-height: 1.4em; color: var(--ink); font-weight: 600; }
   #alMsg.bad { color: var(--closed); }
+  .fb .fbq { font-weight: 650; font-size: 16px; margin-bottom: 12px; }
+  .fbrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fbbtn { min-height: 52px; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--soft); color: var(--ink); font-weight: 650; font-size: 15.5px; }
+  .fbbtn:disabled { opacity: .5; }
   .fav { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-bottom: 8px; }
   .fav .go { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; width: 100%; min-height: 64px; padding: 10px 14px; border-radius: 14px; background: var(--soft); border: 1.5px solid var(--line); color: var(--ink); }
   .fav.on .go { border-color: var(--accent); background: var(--accent-soft); }
@@ -394,6 +398,18 @@ fitLayout();
           </div>
         </div>
 
+        <div class="card fb" id="fbCard" hidden>
+          <div class="fbq" id="fbQ">Are you at the gate? Is this right?</div>
+          <div class="fbrow" id="fbAsk">
+            <button type="button" class="fbbtn" id="fbYes"><span aria-hidden="true">👍</span> Yes, it's right</button>
+            <button type="button" class="fbbtn" id="fbNo"><span aria-hidden="true">👎</span> No, it's wrong</button>
+          </div>
+          <div class="fbrow" id="fbWhich" hidden>
+            <button type="button" class="fbbtn" id="fbOpen">Gate is open</button>
+            <button type="button" class="fbbtn" id="fbClosed">Gate is closed</button>
+          </div>
+          <div class="sub" id="fbMsg" hidden></div>
+        </div>
         <div class="card" id="favCard">
           <h2 style="margin-bottom:2px">My gates</h2>
           <div class="sub" style="margin-bottom:12px">Tap a gate to see it in full.</div>
@@ -431,7 +447,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 17</p>
+      <p class="foot" id="ver">Gate Watch · version 18</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -851,6 +867,38 @@ function cfgForCrossing(c) {
     lead: mine.lead || 3, clear: mine.clear || 2,
   };
 }
+// ---------- is this right? ----------
+// A thumbs up or down from someone at the gate, saved with what the app was showing.
+let fbShown = null, fbQuietUntil = 0;
+function fbReset() {
+  $('fbAsk').hidden = false; $('fbWhich').hidden = true; $('fbMsg').hidden = true;
+  $('fbQ').hidden = false; $('fbQ').textContent = 'Are you at the gate? Is this right?';
+  for (const id of ['fbYes', 'fbNo', 'fbOpen', 'fbClosed']) $(id).disabled = false;
+}
+function paintFeedback(state, big) {
+  const usable = !!last && !last.blind && state !== 'none';
+  $('fbCard').hidden = !usable;
+  if (!usable) return;
+  const changed = !fbShown || fbShown.state !== state;
+  fbShown = { state, big };
+  if (changed || (Date.now() > fbQuietUntil && $('fbAsk').hidden && $('fbWhich').hidden)) fbReset();   // a new answer can be judged again
+}
+async function sendFeedback(right, actual) {
+  const cfg = loadCfg();
+  if (!cfg || !fbShown) return;
+  for (const id of ['fbYes', 'fbNo', 'fbOpen', 'fbClosed']) $(id).disabled = true;
+  try {
+    const j = await postJson('/api/feedback', { cfg, shown: fbShown.state, big: fbShown.big, right, actual: actual || null });
+    $('fbAsk').hidden = true; $('fbWhich').hidden = true; $('fbQ').hidden = true;
+    $('fbMsg').hidden = false;
+    $('fbMsg').textContent = `Thanks, saved. Right ${j.right} of ${j.total} times at this gate so far.`;
+    fbQuietUntil = Date.now() + 2 * MIN;
+  } catch (e) {
+    fbReset();
+    $('fbMsg').hidden = false; $('fbMsg').textContent = e.message;
+  }
+}
+
 // ---------- my gates (favourites) ----------
 // Several gates can be saved. One is shown in full; the rest are listed with their live state.
 const FAV_KEY = 'gatewatch.gates', MAX_FAVS = 6;
@@ -1076,6 +1124,7 @@ function paint() {
   $('aState').textContent = d.label;
   $('aBig').textContent = d.big;
   $('aWhy').textContent = d.why;
+  paintFeedback(v.state, d.big);
   paintFavs();
   const gone = (last.recent || []).find((x) => now - x.atMs < 8 * MIN);
   $('aPassed').hidden = !gone;
@@ -1384,6 +1433,10 @@ setInterval(paint, 5000);                                                       
 // fresh data every minute, or every 20 seconds while a train is close to the gate
 setInterval(() => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt >= (last && last.fast ? 20000 : 58000)) refresh(); if (!$('view').hidden) refreshFavs(); }, 10000);
 $('btnAddGate').onclick = () => { location.hash = '#setup'; };
+$('fbYes').onclick = () => sendFeedback(true, null);
+$('fbNo').onclick = () => { $('fbAsk').hidden = true; $('fbWhich').hidden = false; $('fbQ').textContent = 'What is the gate doing right now?'; };
+$('fbOpen').onclick = () => sendFeedback(false, 'open');
+$('fbClosed').onclick = () => sendFeedback(false, 'closed');
 if (!favs().length && loadCfg()) saveFavs([loadCfg()]);   // the gate saved before favourites existed
 paintFavs(); refreshFavs();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt > 45000) refresh(); });
