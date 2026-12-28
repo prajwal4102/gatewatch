@@ -226,23 +226,13 @@ function applyRunning(p, meta, run, line, now, track, speeds) {
     // "about to close", not "closed": the estimate stays a little over 3 minutes ahead.
     const soonest = now + travelMs + 3.5 * MIN;
     const scheduledStop = meta.stops.some((x) => x.code === run.code);
-    // A booked halt right next to the gate is short, and the gate is normally kept shut
-    // through it: count the train as arriving, not as "waiting". Once it has overstayed the
-    // booked halt by 3 minutes it is being held, and is treated like any other held train.
-    const stopHere = meta.stops.find((x) => x.code === run.code);
-    const haltMin = stopHere && stopHere.arr != null && stopHere.dep != null ? Math.max(1, stopHere.dep - stopHere.arr) : 1;
+    // Rule: a train that is standing never closes the gate. "Closed" is shown only once the
+    // train is reported to have left. Until then, close by, it is "can close any moment".
     if (run.atMs) p.waitSince = run.atMs;
-    if (scheduledStop && d <= 3 && run.atMs && now - run.atMs < (haltMin + 3) * MIN) {
-      p.etaMs = now + travelMs;
-      p.held = true;
-      p.atStop = true;
-      p.note = `At ${name}${at ? ' since ' + at : ''}, ${d.toFixed(1)} km away`;
-      return;
-    }
     // A booked stop has a meaningful departure forecast; an unplanned wait does not.
     p.etaMs = scheduledStop ? Math.max(p.etaMs, soonest) : soonest;
     p.held = true;
-    if (d <= 3 && p.etaMs === soonest) p.waitKm = +d.toFixed(1);   // parked close by: can reach the gate within minutes of moving
+    if (d <= 3) { p.etaMs = Math.min(p.etaMs, soonest); p.waitKm = +d.toFixed(1); }   // standing close by: can reach the gate within minutes of moving
     p.note = `At ${name}${at ? ' since ' + at : ''}`;
   }
 }
@@ -477,7 +467,7 @@ async function getPasses(cfg, now) {
     const slipped = p.etaMs - r.closedEta;
     // A train found standing keeps "closed" only briefly (3 minutes): after that nobody knows
     // when it will move, and the gate is most likely open again until it does.
-    const keep = p.held ? now - r.closedAt < 3 * MIN : now - r.closedAt < 10 * MIN && slipped < 6 * MIN;
+    const keep = !p.held && now - r.closedAt < 10 * MIN && slipped < 6 * MIN;   // a standing train never holds "closed"
     if (keep) {
       p.etaMs = now + leadMs - 20000;       // still inside the closed window
       p.stuck = true;
