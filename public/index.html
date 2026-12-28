@@ -370,6 +370,7 @@ fitLayout();
             <div class="state" id="aState">Checking</div>
             <div class="big" id="aBig"><span class="skel"></span></div>
             <div class="why" id="aWhy"></div>
+            <div class="old" id="aPassed" hidden></div>
             <div class="old" id="aOld" hidden></div>
           </div>
           <div class="gateicon" aria-hidden="true">
@@ -415,7 +416,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 8</p>
+      <p class="foot" id="ver">Gate Watch · version 9</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -939,6 +940,9 @@ function describe(v, now) {
       why: v.win ? `Next train at ${fmtTime(t.etaMs)} · ${tName}` : 'Nothing listed for the next few hours.',
     };
   }
+  if (v.state === 'soon' && t.waitKm != null) {
+    return { label: 'Closing soon', big: 'Can close any moment', why: `${tName} is waiting ${t.waitKm} km away${t.note ? ' · ' + t.note : ''}` };
+  }
   if (v.state === 'soon') {
     return { label: 'Closing soon', big: `Closes in ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}`, why: `Train at ${fmtTime(t.etaMs)} · ${tName}${t.note ? ' · ' + t.note : ''}` };
   }
@@ -972,6 +976,9 @@ function paint() {
   $('aState').textContent = d.label;
   $('aBig').textContent = d.big;
   $('aWhy').textContent = d.why;
+  const gone = (last.recent || []).find((x) => now - x.atMs < 6 * MIN);
+  $('aPassed').hidden = !gone;
+  if (gone) $('aPassed').textContent = `Just passed: ${gone.number} ${gone.name || ''}`.trim();
 
   const ageMin = Math.floor((Date.now() - lastAt) / MIN);
   $('aOld').hidden = ageMin < 3;
@@ -1271,7 +1278,8 @@ refreshAlerts();
 // ---------- running ----------
 $('btnRefresh').onclick = refresh;
 setInterval(paint, 5000);                                                              // countdowns tick on their own
-setInterval(() => { if (!document.hidden && !$('view').hidden) refresh(); }, 60000);   // fresh data every minute
+// fresh data every minute, or every 20 seconds while a train is close to the gate
+setInterval(() => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt >= (last && last.fast ? 20000 : 58000)) refresh(); }, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt > 45000) refresh(); });
 addEventListener('online', () => { if (!$('view').hidden) refresh(); });
 addEventListener('offline', () => { if (!$('view').hidden && last) notice(`You are offline. Showing the answer from ${fmtTime(last.now)}.`); });

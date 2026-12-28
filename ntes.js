@@ -235,14 +235,14 @@ function parseRunning(html, startDate, now = Date.now()) {
   return out;
 }
 
-function running(number, startDate) {
+function running(number, startDate, ttl = RUN_TTL_MS) {
   if (!/^\d{5}$/.test(number) || !/^\d{1,2}-[A-Za-z]{3}-\d{4}$/.test(startDate || '')) return Promise.resolve(null);
   const key = number + '|' + startDate;
   const hit = runCache.get(key);
-  if (hit && Date.now() - hit.at < RUN_TTL_MS) return Promise.resolve(hit.value);
+  if (hit && Date.now() - hit.at < ttl) return Promise.resolve(hit.value);
   const run = chain.then(async () => {
     const again = runCache.get(key);
-    if (again && Date.now() - again.at < RUN_TTL_MS) return again.value;
+    if (again && Date.now() - again.at < ttl) return again.value;
     await ensureSession();
     const html = await post('/tr?opt=TrainRunning&subOpt=FindRunningInstancePop&trainNo=' + number + '&refDate=' + startDate, { trainNo: number });
     if (/captcha/i.test(strip(html).slice(0, 4000)) && !/Start Date/i.test(html)) throw new Error('NTES asked for a human check; not continuing.');

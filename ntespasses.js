@@ -177,8 +177,12 @@ function applyRunning(p, meta, run, line, now, track) {
   } else {                                              // standing at a station: it cannot reach the gate sooner than this
     // While it stands there nobody can say when it will move, so the gate is shown as
     // "about to close", not "closed": the estimate stays a little over 3 minutes ahead.
-    p.etaMs = Math.max(p.etaMs, now + travelMs + 3.5 * MIN);
+    const soonest = now + travelMs + 3.5 * MIN;
+    const scheduledStop = meta.stops.some((x) => x.code === run.code);
+    // A booked stop has a meaningful departure forecast; an unplanned wait does not.
+    p.etaMs = scheduledStop ? Math.max(p.etaMs, soonest) : soonest;
     p.held = true;
+    if (d <= 3 && p.etaMs === soonest) p.waitKm = +d.toFixed(1);   // parked close by: can reach the gate within minutes of moving
     p.note = `At ${name}${at ? ' since ' + at : ''}`;
   }
 }
@@ -319,17 +323,24 @@ async function getPasses(cfg, now) {
     const r = recOf.get(p);
     try {
       r.track = r.track || [];
-      applyRunning(p, r.meta, await ntes.running(p.number, p.startDate), line, now, r.track);
+      const close = p.etaMs - now < 8 * MIN && p.etaMs - now > -3 * MIN;   // close trains are re-checked more often
+      applyRunning(p, r.meta, await ntes.running(p.number, p.startDate, close ? 25000 : 60000), line, now, r.track);
     } catch (e) {
       if (/human check/.test(e.message)) { warnings.push(e.message); break; }
       continue;                                // position unknown: keep the board's forecast
     }
-    if (p.passed || p.cancelled) r.gone = true;
+    if (p.passed || p.cancelled) { r.gone = true; if (p.passed) { r.goneAt = now; r.goneNote = p.note; } }
     else if (p.etaMs !== r.pass.etaMs) p.delayMin = Math.round((p.etaMs - p.schedMs) / MIN);   // lateness now follows the real position
   }
   passes = passes.filter((p) => !p.passed && !p.cancelled);
   passes.sort((a, b) => a.etaMs - b.etaMs);
-  return { passes, warnings, window: { fromMs: now - 30 * MIN, toMs: now + BOARD_HOURS * 60 * MIN } };
+  // Trains confirmed past the gate in the last few minutes, newest first (explains a countdown that jumps).
+  const recent = [...remembered.values()]
+    .filter((r) => r.goneAt && now - r.goneAt < 6 * MIN)
+    .sort((a, b) => b.goneAt - a.goneAt)
+    .map((r) => ({ number: r.pass.number, name: r.pass.name, note: r.goneNote, atMs: r.goneAt }));
+  const fast = passes.some((p) => p.etaMs - now < 8 * MIN && p.etaMs - now > -3 * MIN);
+  return { passes, warnings, recent, fast, window: { fromMs: now - 30 * MIN, toMs: now + BOARD_HOURS * 60 * MIN } };
 }
 
 module.exports = { getPasses, locateGate, locateByLine, learnLine, nearestTime, applyRunning, kmToGate };

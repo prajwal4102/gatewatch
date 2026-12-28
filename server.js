@@ -52,12 +52,16 @@ async function status(cfg) {
   const warnings = [];
   let passes = [];
   let window = null;
+  let recent = [];
+  let fast = false;
   if (SOURCE === 'ntes') {
     const clean = (list) => (Array.isArray(list) ? list.filter((s) => validPoint(s) && validCode(s.code)).slice(0, 12) : []);
     const r = await getPasses({ gate, s1, s2, sideA: clean(cfg.sideA), sideB: clean(cfg.sideB) }, now);
     passes = r.passes;
     warnings.push(...r.warnings);
     window = r.window;
+    recent = r.recent;
+    fast = r.fast;
   } else {
     const d1 = distM(s1, gate);
     const d2 = distM(gate, s2);
@@ -108,6 +112,8 @@ async function status(cfg) {
     now,
     verdict,
     upcoming,
+    recent,   // trains confirmed past the gate in the last few minutes
+    fast,     // a train is close: worth checking again sooner
     timeline: passes.map((p) => ({ etaMs: p.etaMs, source: p.source, passed: p.passed || p.etaMs < now })),
     listedTrains: passes.length,
     opts,

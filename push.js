@@ -199,6 +199,7 @@ function wording(v, now, label, kind) {
   const t = v.win && v.win.trains[0];
   const name = t ? `${t.number} ${t.name || ''}`.trim() : '';
   if (v.state === 'soon' && kind === 'open') return { title: `${at}gate likely open, briefly`, body: `Closes again in about ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}. Train at ${clock(t.etaMs)} · ${name}` };
+  if (v.state === 'soon' && t.waitKm != null) return { title: `${at}gate can close any moment`, body: `${name} is waiting ${t.waitKm} km away.` };
   if (v.state === 'soon') return { title: `${at}gate closing soon`, body: `Closes in about ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}. Train at ${clock(t.etaMs)} · ${name}` };
   if (v.state === 'closed') return { title: `${at}gate likely closed`, body: `Should open about ${clock(v.win.to)}. ${v.win.trains.length > 1 ? v.win.trains.length + ' trains back to back' : name}` };
   return { title: `${at}gate likely open again`, body: v.win ? `Clear for about ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}. Next train at ${clock(t.etaMs)} · ${name}` : 'No trains due for now.' };
@@ -252,7 +253,7 @@ async function tick(status) {
 }
 function start(status) {
   loadKeys();
-  const t = setInterval(() => { if (loadSubs().length) tick(status).catch(() => {}); }, 60000);
+  const t = setInterval(() => { if (loadSubs().length) tick(status).catch(() => {}); }, 30000);
   t.unref();
 }
 
