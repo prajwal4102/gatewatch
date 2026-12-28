@@ -233,13 +233,33 @@ function applyRunning(p, meta, run, line, now, track, speeds) {
   }
 }
 
+// The trains being followed are also kept on disk, so a restart (for an update, say)
+// does not forget a train that has already dropped off the station boards.
+const memFile = (gateKey) => path.join(CACHE_DIR, 'trains-' + gateKey.replace(/[^A-Za-z0-9.]+/g, '_') + '.json');
+function loadRemembered(gateKey, now) {
+  const map = new Map();
+  try {
+    const j = JSON.parse(fs.readFileSync(memFile(gateKey), 'utf8'));
+    if (now - j.at < 60 * MIN) {
+      for (const [k, r] of j.list) if (r && r.pass && r.meta && r.pass.etaMs > now - 30 * MIN) map.set(k, r);
+    }
+  } catch {}
+  return map;
+}
+function saveRemembered(gateKey, remembered, now) {
+  try {
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+    fs.writeFileSync(memFile(gateKey), JSON.stringify({ at: now, list: [...remembered] }));
+  } catch {}
+}
+
 async function getPasses(cfg, now) {
   const { gate, s1, s2 } = cfg;
   const sideA = cfg.sideA && cfg.sideA.length ? cfg.sideA : [s1];
   const sideB = cfg.sideB && cfg.sideB.length ? cfg.sideB : [s2];
   const warnings = [];
   const gateKey = [gate.lat.toFixed(5), gate.lng.toFixed(5), s1.code, s2.code].join('|');
-  if (!rememberedByGate.has(gateKey)) rememberedByGate.set(gateKey, new Map());
+  if (!rememberedByGate.has(gateKey)) rememberedByGate.set(gateKey, loadRemembered(gateKey, now));
   const remembered = rememberedByGate.get(gateKey);
 
   const boards = [];
@@ -412,6 +432,7 @@ async function getPasses(cfg, now) {
     .sort((a, b) => b.goneAt - a.goneAt)
     .map((r) => ({ number: r.pass.number, name: r.pass.name, note: r.goneNote, atMs: r.goneAt }));
   const fast = passes.some((p) => p.etaMs - now < 8 * MIN && p.etaMs - now > -3 * MIN);
+  saveRemembered(gateKey, remembered, now);
   return { passes, warnings, recent, fast, window: { fromMs: now - 30 * MIN, toMs: now + BOARD_HOURS * 60 * MIN } };
 }
 
