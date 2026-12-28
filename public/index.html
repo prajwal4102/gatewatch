@@ -110,6 +110,27 @@ fitLayout();
   #alMore[aria-disabled="true"] { opacity: .4; pointer-events: none; }
   #alMsg { min-height: 1.4em; color: var(--ink); font-weight: 600; }
   #alMsg.bad { color: var(--closed); }
+  .mrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 62px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font-weight: 620; font-size: 16.5px; text-align: left; }
+  .mrow[hidden] { display: none; }
+  .mrow small { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
+  .mrow > b { font-size: 24px; color: var(--muted); font-weight: 400; }
+  .step { display: flex; align-items: center; gap: 8px; flex: none; }
+  .step button { min-width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--soft); color: var(--ink); font-weight: 700; font-size: 17px; }
+  .step button:disabled { opacity: .35; }
+  .step b { min-width: 26px; text-align: center; font-size: 18px; }
+  .accbig { font-size: 44px; font-weight: 780; line-height: 1.1; margin: 6px 0 2px; }
+  .acch { font-size: 15px; margin: 16px 0 4px; color: var(--muted); font-weight: 650; }
+  .accrow { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15.5px; }
+  .accrow > span:last-child { color: var(--muted); flex: none; }
+  .accrow .ok { color: var(--open); font-weight: 650; } .accrow .bad { color: var(--closed); font-weight: 650; }
+  #langSeg button { min-width: 0; padding: 0 10px; font-size: 14.5px; font-weight: 620; }
+  #langSeg button.on { border-color: var(--accent); background: var(--accent-soft); }
+  #noteText { width: 100%; box-sizing: border-box; border-radius: 14px; border: 1.5px solid var(--line); background: var(--soft); color: var(--ink); font: inherit; font-size: 16px; padding: 12px; resize: vertical; }
+  .pick { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .pick .nm { flex: 1; min-width: 0; font-weight: 650; font-size: 16.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick .main { color: var(--accent); font-weight: 700; font-size: 14.5px; flex: none; }
+  .pick button { flex: none; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--soft); color: var(--ink); font-weight: 650; font-size: 14.5px; }
+  .pick button.rm { border: 0; background: none; color: var(--muted); font-size: 18px; padding: 0 8px; }
   .fb .fbq { font-weight: 650; font-size: 16px; margin-bottom: 12px; }
   .fbrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .fbbtn { min-height: 52px; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--soft); color: var(--ink); font-weight: 650; font-size: 15.5px; }
@@ -300,11 +321,62 @@ fitLayout();
   <button class="iconbtn" id="btnRefresh" title="Refresh" aria-label="Refresh" hidden>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
   </button>
-  <button class="iconbtn" id="btnSetup" title="Change gate" aria-label="Change gate" hidden>
+  <button class="iconbtn" id="btnMenu" title="Menu" aria-label="Menu">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <button class="iconbtn" id="btnSetup" title="Change gate" aria-label="Change gate" style="display:none" hidden>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
   </button>
 </div></header>
 <div class="notice" id="notice" role="status" hidden></div>
+<div class="sheetwrap" id="menuSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+    <h2 id="menuTitle">Menu</h2>
+    <button class="mrow" id="mFavs"><span>Favourite gates<small>choose your main gate</small></span><b>›</b></button>
+    <button class="mrow" id="mAccuracy"><span>Accuracy<small>how often the app has been right</small></span><b>›</b></button>
+    <button class="mrow" id="mAlerts"><span>Alerts<small>messages when a gate changes</small></span><b>›</b></button>
+    <div class="mrow"><span>Language</span><span class="step" id="langSeg"><button data-lang="en">English</button><button data-lang="kn">ಕನ್ನಡ</button><button data-lang="hi">हिन्दी</button></span></div>
+    <div class="mrow"><span>Gate shuts before a train<small>minutes before the train arrives</small></span><span class="step"><button id="leadDown" aria-label="Fewer minutes before">−</button><b id="leadVal">3</b><button id="leadUp" aria-label="More minutes before">+</button></span></div>
+    <div class="mrow"><span>Gate opens after a train<small>minutes after the train passes</small></span><span class="step"><button id="clearDown" aria-label="Fewer minutes after">−</button><b id="clearVal">2</b><button id="clearUp" aria-label="More minutes after">+</button></span></div>
+    <div class="mrow"><span>Text size</span><span class="step"><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></span></div>
+    <button class="mrow" id="mIssue"><span>Report an issue<small>something is wrong or broken</small></span><b>›</b></button>
+    <button class="mrow" id="mIdea"><span>Suggest a feature<small>an idea to make the app better</small></span><b>›</b></button>
+    <button class="mrow" id="mInstall"><span>Install the app<small>put it on your home screen</small></span><b>›</b></button>
+    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 20</p>
+    <button class="btn" id="menuDone" style="width:100%">Close</button>
+  </div>
+</div>
+<div class="sheetwrap" id="favSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="favTitle">
+    <h2 id="favTitle">Favourite gates</h2>
+    <p class="sub">The main gate is the one shown across the app.</p>
+    <div id="favPick"></div>
+    <button class="linkbtn" id="favAdd">+ Add a gate</button>
+    <button class="btn" id="favDone" style="width:100%;margin-top:12px">Close</button>
+  </div>
+</div>
+<div class="sheetwrap" id="noteSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="noteTitle">
+    <h2 id="noteTitle">Report an issue</h2>
+    <p class="sub" id="noteIntro"></p>
+    <textarea id="noteText" rows="5" maxlength="1000" aria-labelledby="noteTitle"></textarea>
+    <p class="sub" id="noteMsg" role="status"></p>
+    <div class="fbrow"><button class="fbbtn" id="noteCancel">Cancel</button><button class="btn" id="noteSend">Send</button></div>
+  </div>
+</div>
+<div class="sheetwrap" id="accSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="accTitle">
+    <h2 id="accTitle">Accuracy</h2>
+    <p class="sub" id="accGate"></p>
+    <div class="accbig" id="accBig">…</div>
+    <p class="sub" id="accSub"></p>
+    <div id="accBy"></div>
+    <h3 class="acch" id="accLatestH" hidden>Latest reports</h3>
+    <div id="accLatest"></div>
+    <p class="sub">This counts the thumbs up and thumbs down sent from the Gate screen for this gate.</p>
+    <button class="btn" id="accDone" style="width:100%">Close</button>
+  </div>
+</div>
 <div class="sheetwrap" id="alertSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alertTitle">
     <h2 id="alertTitle">Alerts for your gates</h2>
@@ -446,8 +518,6 @@ fitLayout();
 
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
-      <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 18</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -471,6 +541,10 @@ fitLayout();
   <button data-go="map"><span class="pill"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13.5M15 6.5V20"/></svg></span>Map</button>
 </nav>
 
+<script>
+const LANG = ['kn', 'hi'].includes(localStorage.getItem('gatewatch.lang')) ? localStorage.getItem('gatewatch.lang') : 'en';
+document.documentElement.lang = LANG;
+</script>
 <script>
 const $ = (id) => document.getElementById(id);
 const KEY = 'gatewatch.config.v2', LAST_KEY = 'gatewatch.last', ALERT_KEY = 'gatewatch.alerts';
@@ -888,15 +962,124 @@ async function sendFeedback(right, actual) {
   if (!cfg || !fbShown) return;
   for (const id of ['fbYes', 'fbNo', 'fbOpen', 'fbClosed']) $(id).disabled = true;
   try {
-    const j = await postJson('/api/feedback', { cfg, shown: fbShown.state, big: fbShown.big, right, actual: actual || null });
+    await postJson('/api/feedback', { cfg, shown: fbShown.state, big: fbShown.big, right, actual: actual || null });
     $('fbAsk').hidden = true; $('fbWhich').hidden = true; $('fbQ').hidden = true;
     $('fbMsg').hidden = false;
-    $('fbMsg').textContent = `Thanks, saved. Right ${j.right} of ${j.total} times at this gate so far.`;
+    $('fbMsg').textContent = 'Thanks, saved.';
     fbQuietUntil = Date.now() + 2 * MIN;
   } catch (e) {
     fbReset();
     $('fbMsg').hidden = false; $('fbMsg').textContent = e.message;
   }
+}
+
+// ---------- menu and accuracy ----------
+function paintTiming() {
+  const c = loadCfg() || {};
+  $('leadVal').textContent = Number(c.lead) || 3;
+  $('clearVal').textContent = c.clear == null ? 2 : Number(c.clear);
+}
+function setTiming(field, d) {
+  const c = loadCfg();
+  if (!c) return;
+  const cur = field === 'lead' ? Number(c.lead) || 3 : (c.clear == null ? 2 : Number(c.clear));
+  const next = Math.min(field === 'lead' ? 15 : 10, Math.max(field === 'lead' ? 1 : 0, cur + d));
+  if (next === cur) return;
+  c[field] = next;
+  localStorage.setItem(KEY, JSON.stringify(c));
+  saveFavs(favs().map((x) => ({ ...x, [field]: next })));     // the same timing for every saved gate
+  favData.clear();
+  paintTiming();
+  refresh(); refreshAlerts();
+}
+function openMenu() {
+  paintTiming();
+  const has = !!loadCfg();
+  for (const id of ['mAccuracy', 'mAlerts']) $(id).hidden = !has;
+  for (const id of ['leadDown', 'clearDown']) $(id).closest('.mrow').hidden = !has;
+  $('mInstall').hidden = isInstalled();
+  $('menuSheet').hidden = false;
+}
+const STATE_WORD = { open: 'said open', soon: 'said closing soon', closed: 'said closed' };
+async function openAccuracy() {
+  $('menuSheet').hidden = true;
+  const cfg = loadCfg();
+  $('accGate').textContent = cfg.gate.label || 'Your gate';
+  $('accBig').textContent = '…'; $('accSub').textContent = '';
+  $('accBy').textContent = ''; $('accLatest').textContent = ''; $('accLatestH').hidden = true;
+  $('accSheet').hidden = false;
+  try {
+    const j = await postJson('/api/feedback/summary', { cfg });
+    if (!j.total) {
+      $('accBig').textContent = 'No reports yet';
+      $('accSub').textContent = 'When you are at the gate, tap thumbs up or thumbs down under the answer. The score builds up here.';
+      return;
+    }
+    $('accBig').textContent = Math.round((j.right / j.total) * 100) + '%';
+    $('accSub').textContent = `Right ${j.right} of ${j.total} times` + (j.week.total && j.week.total !== j.total ? ` · last 7 days: ${j.week.right} of ${j.week.total}` : '') + (j.total < 20 ? ' · too few reports to trust yet' : '');
+    for (const s of ['open', 'soon', 'closed']) {
+      const b = j.by[s];
+      if (!b || !b.total) continue;
+      const row = el('div', 'accrow');
+      row.append(el('span', null, 'When it ' + STATE_WORD[s]), el('span', null, `right ${b.right} of ${b.total}`));
+      $('accBy').append(row);
+    }
+    $('accLatestH').hidden = !j.latest.length;
+    for (const r of j.latest) {
+      const row = el('div', 'accrow');
+      const left = el('span');
+      left.append(el('span', r.right ? 'ok' : 'bad', r.right ? 'Right' : 'Wrong'), ` · ${r.big || STATE_WORD[r.shown] || ''}` + (!r.right && r.actual ? `, gate was ${r.actual}` : ''));
+      row.append(left, el('span', null, new Date(r.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })));
+      $('accLatest').append(row);
+    }
+  } catch (e) {
+    $('accBig').textContent = 'Could not load';
+    $('accSub').textContent = e.message;
+  }
+}
+
+// ---------- favourite gates: choose the main one ----------
+function paintFavSheet() {
+  const box = $('favPick'); box.textContent = '';
+  const cur = loadCfg(), curKey = cur ? gateKey(cur) : null;
+  const list = favs();
+  if (!list.length) box.append(el('p', 'sub', 'No gates saved yet.'));
+  for (const c of list) {
+    const k = gateKey(c), row = el('div', 'pick');
+    row.append(el('div', 'nm', c.gate.label || 'Gate'));
+    if (k === curKey) row.append(el('span', 'main', 'Main gate'));
+    else {
+      const b = el('button', null, 'Set as main'); b.type = 'button';
+      b.onclick = () => { watchGate(c); paintFavSheet(); };
+      const rm = el('button', 'rm', '✕'); rm.type = 'button'; rm.setAttribute('aria-label', 'Remove ' + (c.gate.label || 'gate'));
+      rm.onclick = () => { removeFav(k); paintFavSheet(); };
+      row.append(b, rm);
+    }
+    box.append(row);
+  }
+  $('favAdd').hidden = list.length >= MAX_FAVS;
+}
+// ---------- report an issue / suggest a feature ----------
+let noteKind = 'issue';
+function openNote(kind) {
+  noteKind = kind;
+  $('menuSheet').hidden = true;
+  $('noteTitle').textContent = kind === 'issue' ? 'Report an issue' : 'Suggest a feature';
+  $('noteIntro').textContent = kind === 'issue' ? 'Tell us what went wrong, and at which gate and time if you can.' : 'Tell us what would make the app better for you.';
+  $('noteText').value = ''; $('noteMsg').textContent = ''; $('noteSend').disabled = false;
+  $('noteSheet').hidden = false;
+  $('noteText').focus();
+}
+async function sendNote() {
+  const msg = $('noteText').value.trim();
+  if (msg.length < 5) { $('noteMsg').textContent = 'Please write a few words first.'; return; }
+  $('noteSend').disabled = true;
+  try {
+    const c = loadCfg();
+    await postJson('/api/note', { kind: noteKind, text: msg, gate: c ? c.gate.label || '' : '', version: ($('ver').textContent.match(/\d+/) || [''])[0], lang: LANG });
+    $('noteMsg').textContent = 'Thanks, sent.';
+    setTimeout(() => { $('noteSheet').hidden = true; }, 1200);
+  } catch (e) { $('noteMsg').textContent = e.message; $('noteSend').disabled = false; }
 }
 
 // ---------- my gates (favourites) ----------
@@ -1433,6 +1616,27 @@ setInterval(paint, 5000);                                                       
 // fresh data every minute, or every 20 seconds while a train is close to the gate
 setInterval(() => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt >= (last && last.fast ? 20000 : 58000)) refresh(); if (!$('view').hidden) refreshFavs(); }, 10000);
 $('btnAddGate').onclick = () => { location.hash = '#setup'; };
+$('btnMenu').onclick = openMenu;
+$('menuDone').onclick = () => { $('menuSheet').hidden = true; };
+$('accDone').onclick = () => { $('accSheet').hidden = true; };
+for (const id of ['menuSheet', 'accSheet']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).hidden = true; });
+$('mAccuracy').onclick = openAccuracy;
+$('mAlerts').onclick = () => { $('menuSheet').hidden = true; $('btnBell').click(); };
+$('mFavs').onclick = () => { $('menuSheet').hidden = true; paintFavSheet(); $('favSheet').hidden = false; };
+$('favDone').onclick = () => { $('favSheet').hidden = true; };
+$('favAdd').onclick = () => { $('favSheet').hidden = true; $('btnSetup').click(); };
+$('mIssue').onclick = () => openNote('issue');
+$('mIdea').onclick = () => openNote('idea');
+$('noteCancel').onclick = () => { $('noteSheet').hidden = true; };
+$('noteSend').onclick = sendNote;
+for (const id of ['favSheet', 'noteSheet']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).hidden = true; });
+$('langSeg').querySelectorAll('button').forEach((b) => {
+  b.classList.toggle('on', b.dataset.lang === LANG);
+  b.onclick = () => { if (b.dataset.lang !== LANG) { localStorage.setItem('gatewatch.lang', b.dataset.lang); location.reload(); } };
+});
+$('mInstall').onclick = () => { $('menuSheet').hidden = true; localStorage.removeItem(INSTALL_KEY); paintInstall(); scrollTo(0, 0); };
+$('leadDown').onclick = () => setTiming('lead', -1); $('leadUp').onclick = () => setTiming('lead', 1);
+$('clearDown').onclick = () => setTiming('clear', -1); $('clearUp').onclick = () => setTiming('clear', 1);
 $('fbYes').onclick = () => sendFeedback(true, null);
 $('fbNo').onclick = () => { $('fbAsk').hidden = true; $('fbWhich').hidden = false; $('fbQ').textContent = 'What is the gate doing right now?'; };
 $('fbOpen').onclick = () => sendFeedback(false, 'open');
@@ -1481,5 +1685,119 @@ paintInstall();
 
 route();
 </script>
+<script>
+// ---------- Kannada and Hindi ----------
+// The app writes its text in English. For another language, every piece of text on screen is
+// looked up here as it appears: whole phrases first, then patterns that carry a time or a name.
+// Train and station names come from the railway and stay as they are.
+(() => {
+  if (LANG === 'en') return;
+  const i = LANG === 'kn' ? 0 : 1;
+  const D = {
+    'Is the railway gate open?': ['ರೈಲ್ವೆ ಗೇಟ್ ತೆರೆದಿದೆಯೇ?', 'क्या रेलवे फाटक खुला है?'],
+    'Menu': ['ಮೆನು', 'मेनू'], 'Accuracy': ['ನಿಖರತೆ', 'सटीकता'], 'Alerts': ['ಎಚ್ಚರಿಕೆಗಳು', 'अलर्ट'], 'Language': ['ಭಾಷೆ', 'भाषा'],
+    'how often the app has been right': ['ಆ್ಯಪ್ ಎಷ್ಟು ಬಾರಿ ಸರಿಯಾಗಿತ್ತು', 'ऐप कितनी बार सही रहा'],
+    'messages when a gate changes': ['ಗೇಟ್ ಬದಲಾದಾಗ ಸಂದೇಶ', 'फाटक बदलने पर संदेश'],
+    'Favourite gates': ['ನೆಚ್ಚಿನ ಗೇಟ್‌ಗಳು', 'पसंदीदा फाटक'], 'choose your main gate': ['ನಿಮ್ಮ ಮುಖ್ಯ ಗೇಟ್ ಆಯ್ಕೆಮಾಡಿ', 'अपना मुख्य फाटक चुनें'],
+    'The main gate is the one shown across the app.': ['ಮುಖ್ಯ ಗೇಟ್ ಆ್ಯಪ್‌ನ ಎಲ್ಲೆಡೆ ಕಾಣುತ್ತದೆ.', 'मुख्य फाटक पूरे ऐप में दिखता है।'],
+    'Main gate': ['ಮುಖ್ಯ ಗೇಟ್', 'मुख्य फाटक'], 'Set as main': ['ಮುಖ್ಯವಾಗಿಸಿ', 'मुख्य बनाएँ'], '+ Add a gate': ['+ ಗೇಟ್ ಸೇರಿಸಿ', '+ फाटक जोड़ें'],
+    'No gates saved yet.': ['ಇನ್ನೂ ಯಾವುದೇ ಗೇಟ್ ಉಳಿಸಿಲ್ಲ.', 'अभी कोई फाटक सहेजा नहीं गया।'],
+    'Gate shuts before a train': ['ರೈಲು ಬರುವ ಮೊದಲು ಗೇಟ್ ಮುಚ್ಚುತ್ತದೆ', 'ट्रेन से पहले फाटक बंद होता है'],
+    'minutes before the train arrives': ['ರೈಲು ಬರುವ ಎಷ್ಟು ನಿಮಿಷ ಮೊದಲು', 'ट्रेन आने से कितने मिनट पहले'],
+    'Gate opens after a train': ['ರೈಲು ಹೋದ ನಂತರ ಗೇಟ್ ತೆರೆಯುತ್ತದೆ', 'ट्रेन के बाद फाटक खुलता है'],
+    'minutes after the train passes': ['ರೈಲು ಹೋದ ಎಷ್ಟು ನಿಮಿಷ ನಂತರ', 'ट्रेन गुज़रने के कितने मिनट बाद'],
+    'Text size': ['ಅಕ್ಷರ ಗಾತ್ರ', 'अक्षर का आकार'],
+    'Report an issue': ['ಸಮಸ್ಯೆ ತಿಳಿಸಿ', 'समस्या बताएँ'], 'something is wrong or broken': ['ಏನೋ ತಪ್ಪಾಗಿದೆ ಅಥವಾ ಕೆಲಸ ಮಾಡುತ್ತಿಲ್ಲ', 'कुछ गलत है या काम नहीं कर रहा'],
+    'Suggest a feature': ['ಹೊಸ ಸೌಲಭ್ಯ ಸೂಚಿಸಿ', 'नई सुविधा सुझाएँ'], 'an idea to make the app better': ['ಆ್ಯಪ್ ಉತ್ತಮಗೊಳಿಸಲು ಒಂದು ಸಲಹೆ', 'ऐप बेहतर बनाने का सुझाव'],
+    'Tell us what went wrong, and at which gate and time if you can.': ['ಏನು ತಪ್ಪಾಯಿತು ಎಂದು ತಿಳಿಸಿ; ಸಾಧ್ಯವಾದರೆ ಯಾವ ಗೇಟ್, ಯಾವ ಸಮಯ ಎಂದೂ ಬರೆಯಿರಿ.', 'बताइए क्या गलत हुआ; हो सके तो कौन-सा फाटक और किस समय, यह भी लिखें।'],
+    'Tell us what would make the app better for you.': ['ಆ್ಯಪ್ ನಿಮಗೆ ಇನ್ನಷ್ಟು ಉಪಯುಕ್ತವಾಗಲು ಏನು ಬೇಕು ಎಂದು ತಿಳಿಸಿ.', 'बताइए ऐप आपके लिए और बेहतर कैसे बन सकता है।'],
+    'Please write a few words first.': ['ದಯವಿಟ್ಟು ಮೊದಲು ಕೆಲವು ಪದಗಳನ್ನು ಬರೆಯಿರಿ.', 'कृपया पहले कुछ शब्द लिखें।'],
+    'Thanks, sent.': ['ಧನ್ಯವಾದ, ಕಳುಹಿಸಲಾಗಿದೆ.', 'धन्यवाद, भेज दिया।'], 'Send': ['ಕಳುಹಿಸಿ', 'भेजें'], 'Cancel': ['ರದ್ದುಮಾಡಿ', 'रद्द करें'],
+    'Install the app': ['ಆ್ಯಪ್ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ', 'ऐप इंस्टॉल करें'], 'put it on your home screen': ['ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ಗೆ ಸೇರಿಸಿ', 'होम स्क्रीन पर लगाएँ'],
+    'Install Gate Watch': ['Gate Watch ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ', 'Gate Watch इंस्टॉल करें'], 'Install': ['ಇನ್‌ಸ್ಟಾಲ್', 'इंस्टॉल'],
+    'Put it on your home screen and open it like any app.': ['ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ಗೆ ಸೇರಿಸಿ, ಬೇರೆ ಆ್ಯಪ್‌ನಂತೆ ತೆರೆಯಿರಿ.', 'होम स्क्रीन पर लगाएँ और किसी भी ऐप की तरह खोलें।'],
+    'Close': ['ಮುಚ್ಚಿ', 'बंद करें'], 'Done': ['ಆಯಿತು', 'हो गया'],
+    'Gate': ['ಗೇಟ್', 'फाटक'], 'Trains': ['ರೈಲುಗಳು', 'ट्रेनें'], 'Map': ['ನಕ್ಷೆ', 'नक्शा'], 'Satellite': ['ಉಪಗ್ರಹ', 'सैटेलाइट'],
+    'My gates': ['ನನ್ನ ಗೇಟ್‌ಗಳು', 'मेरे फाटक'], 'Tap a gate to see it in full.': ['ಪೂರ್ಣ ವಿವರಕ್ಕೆ ಗೇಟ್ ಒತ್ತಿ.', 'पूरा देखने के लिए फाटक दबाएँ।'],
+    '+ Add another gate': ['+ ಇನ್ನೊಂದು ಗೇಟ್ ಸೇರಿಸಿ', '+ एक और फाटक जोड़ें'], '· showing now': ['· ಈಗ ತೋರಿಸುತ್ತಿದೆ', '· अभी दिख रहा है'],
+    'Are you at the gate? Is this right?': ['ನೀವು ಗೇಟ್ ಬಳಿ ಇದ್ದೀರಾ? ಇದು ಸರಿಯೇ?', 'क्या आप फाटक पर हैं? क्या यह सही है?'],
+    "Yes, it's right": ['ಹೌದು, ಸರಿ', 'हाँ, सही है'], "No, it's wrong": ['ಇಲ್ಲ, ತಪ್ಪು', 'नहीं, गलत है'],
+    'What is the gate doing right now?': ['ಗೇಟ್ ಈಗ ಹೇಗಿದೆ?', 'फाटक अभी कैसा है?'],
+    'Gate is open': ['ಗೇಟ್ ತೆರೆದಿದೆ', 'फाटक खुला है'], 'Gate is closed': ['ಗೇಟ್ ಮುಚ್ಚಿದೆ', 'फाटक बंद है'], 'Thanks, saved.': ['ಧನ್ಯವಾದ, ಉಳಿಸಲಾಗಿದೆ.', 'धन्यवाद, सहेज लिया।'],
+    'Trains coming to the gate': ['ಗೇಟ್ ಕಡೆ ಬರುತ್ತಿರುವ ರೈಲುಗಳು', 'फाटक की ओर आ रही ट्रेनें'], 'In the next 30 minutes': ['ಮುಂದಿನ 30 ನಿಮಿಷಗಳಲ್ಲಿ', 'अगले 30 मिनट में'],
+    'Your gate': ['ನಿಮ್ಮ ಗೇಟ್', 'आपका फाटक'], 'After that': ['ಆ ನಂತರ', 'उसके बाद'], 'Next trains': ['ಮುಂದಿನ ರೈಲುಗಳು', 'अगली ट्रेनें'],
+    'No more trains listed for the next few hours.': ['ಮುಂದಿನ ಕೆಲವು ಗಂಟೆಗಳಲ್ಲಿ ಬೇರೆ ರೈಲುಗಳಿಲ್ಲ.', 'अगले कुछ घंटों में और ट्रेनें नहीं हैं।'],
+    'No trains expected in the next few hours.': ['ಮುಂದಿನ ಕೆಲವು ಗಂಟೆಗಳಲ್ಲಿ ರೈಲುಗಳಿಲ್ಲ.', 'अगले कुछ घंटों में कोई ट्रेन नहीं है।'],
+    'See all trains': ['ಎಲ್ಲಾ ರೈಲುಗಳನ್ನು ನೋಡಿ', 'सभी ट्रेनें देखें'], 'Busy times ahead': ['ಮುಂದಿನ ದಟ್ಟಣೆಯ ಸಮಯ', 'आगे के व्यस्त समय'],
+    'Red bars are the times the gate is expected to be closed.': ['ಕೆಂಪು ಪಟ್ಟಿಗಳು ಗೇಟ್ ಮುಚ್ಚಿರಬಹುದಾದ ಸಮಯ.', 'लाल पट्टियाँ वह समय हैं जब फाटक बंद रह सकता है।'],
+    'Goods trains are not in any public feed, so the gate can be closed when this says open.': ['ಗೂಡ್ಸ್ ರೈಲುಗಳ ಮಾಹಿತಿ ಸಿಗುವುದಿಲ್ಲ; ಇಲ್ಲಿ ತೆರೆದಿದೆ ಎಂದಾಗಲೂ ಗೇಟ್ ಮುಚ್ಚಿರಬಹುದು.', 'मालगाड़ियों की जानकारी उपलब्ध नहीं है; यहाँ खुला दिखने पर भी फाटक बंद हो सकता है।'],
+    'Gates on the map': ['ನಕ್ಷೆಯಲ್ಲಿ ಗೇಟ್‌ಗಳು', 'नक्शे पर फाटक'], 'Tap any gate for its status.': ['ಸ್ಥಿತಿ ತಿಳಿಯಲು ಯಾವುದೇ ಗೇಟ್ ಒತ್ತಿ.', 'स्थिति देखने के लिए कोई भी फाटक दबाएँ।'],
+    'Find your railway gate': ['ನಿಮ್ಮ ರೈಲ್ವೆ ಗೇಟ್ ಹುಡುಕಿ', 'अपना रेलवे फाटक खोजें'], 'Search': ['ಹುಡುಕಿ', 'खोजें'], 'or': ['ಅಥವಾ', 'या'],
+    'Use my current location': ['ನನ್ನ ಈಗಿನ ಸ್ಥಳ ಬಳಸಿ', 'मेरी मौजूदा जगह इस्तेमाल करें'], 'Looking for gates…': ['ಗೇಟ್‌ಗಳನ್ನು ಹುಡುಕುತ್ತಿದೆ…', 'फाटक खोजे जा रहे हैं…'],
+    'Tap a gate to see its status': ['ಸ್ಥಿತಿ ನೋಡಲು ಗೇಟ್ ಒತ್ತಿ', 'स्थिति देखने के लिए फाटक दबाएँ'], 'Watch this gate': ['ಈ ಗೇಟ್ ಗಮನಿಸಿ', 'इस फाटक पर नज़र रखें'], 'Add to my gates': ['ನನ್ನ ಗೇಟ್‌ಗಳಿಗೆ ಸೇರಿಸಿ', 'मेरे फाटकों में जोड़ें'],
+    'Gate likely open': ['ಗೇಟ್ ತೆರೆದಿರಬಹುದು', 'फाटक शायद खुला है'], 'Gate likely closed': ['ಗೇಟ್ ಮುಚ್ಚಿರಬಹುದು', 'फाटक शायद बंद है'],
+    'Closing soon': ['ಶೀಘ್ರದಲ್ಲೇ ಮುಚ್ಚುತ್ತದೆ', 'जल्द बंद होगा'], 'Train held nearby': ['ರೈಲು ಹತ್ತಿರದಲ್ಲಿ ನಿಂತಿದೆ', 'ट्रेन पास में रुकी है'],
+    'No live data': ['ಲೈವ್ ಮಾಹಿತಿ ಇಲ್ಲ', 'लाइव जानकारी नहीं'], 'Checking': ['ಪರಿಶೀಲಿಸುತ್ತಿದೆ', 'जाँच हो रही है'], 'Checking…': ['ಪರಿಶೀಲಿಸುತ್ತಿದೆ…', 'जाँच हो रही है…'],
+    'No trains due': ['ಸದ್ಯ ರೈಲುಗಳಿಲ್ಲ', 'अभी कोई ट्रेन नहीं'], 'Open for now': ['ಸದ್ಯಕ್ಕೆ ತೆರೆದಿದೆ', 'फिलहाल खुला है'],
+    'Can close any moment': ['ಯಾವ ಕ್ಷಣದಲ್ಲಾದರೂ ಮುಚ್ಚಬಹುದು', 'किसी भी पल बंद हो सकता है'], 'Train waiting nearby': ['ರೈಲು ಹತ್ತಿರದಲ್ಲಿ ಕಾಯುತ್ತಿದೆ', 'ट्रेन पास में खड़ी है'],
+    'Cannot tell': ['ಹೇಳಲಾಗದು', 'कह नहीं सकते'], 'Nothing listed for the next few hours.': ['ಮುಂದಿನ ಕೆಲವು ಗಂಟೆಗಳಲ್ಲಿ ಯಾವುದೇ ರೈಲಿಲ್ಲ.', 'अगले कुछ घंटों में कोई ट्रेन नहीं है।'],
+    'The railway has no live board for the stations near this gate.': ['ಈ ಗೇಟ್ ಹತ್ತಿರದ ನಿಲ್ದಾಣಗಳಿಗೆ ರೈಲ್ವೆಯ ಲೈವ್ ಮಾಹಿತಿ ಇಲ್ಲ.', 'इस फाटक के पास के स्टेशनों की रेलवे लाइव जानकारी नहीं है।'],
+    'on time': ['ಸಮಯಕ್ಕೆ ಸರಿಯಾಗಿ', 'समय पर'], 'scheduled': ['ವೇಳಾಪಟ್ಟಿಯಂತೆ', 'समय-सारणी अनुसार'], 'Not started yet': ['ಇನ್ನೂ ಹೊರಟಿಲ್ಲ', 'अभी शुरू नहीं हुई'],
+    'No reports yet': ['ಇನ್ನೂ ವರದಿಗಳಿಲ್ಲ', 'अभी कोई रिपोर्ट नहीं'], 'Latest reports': ['ಇತ್ತೀಚಿನ ವರದಿಗಳು', 'हाल की रिपोर्टें'], 'Right': ['ಸರಿ', 'सही'], 'Wrong': ['ತಪ್ಪು', 'गलत'],
+    'When you are at the gate, tap thumbs up or thumbs down under the answer. The score builds up here.': ['ನೀವು ಗೇಟ್ ಬಳಿ ಇರುವಾಗ, ಉತ್ತರದ ಕೆಳಗಿನ 👍 ಅಥವಾ 👎 ಒತ್ತಿ. ಅಂಕ ಇಲ್ಲಿ ಸೇರುತ್ತಾ ಹೋಗುತ್ತದೆ.', 'जब आप फाटक पर हों, जवाब के नीचे 👍 या 👎 दबाएँ। अंक यहाँ जुड़ते जाएँगे।'],
+    'This counts the thumbs up and thumbs down sent from the Gate screen for this gate.': ['ಈ ಗೇಟ್‌ಗಾಗಿ ಗೇಟ್ ಪರದೆಯಿಂದ ಕಳುಹಿಸಿದ 👍 ಮತ್ತು 👎 ಗಳ ಲೆಕ್ಕ ಇದು.', 'यह इस फाटक के लिए फाटक स्क्रीन से भेजे गए 👍 और 👎 की गिनती है।'],
+    'Alerts for your gates': ['ನಿಮ್ಮ ಗೇಟ್‌ಗಳ ಎಚ್ಚರಿಕೆಗಳು', 'आपके फाटकों के अलर्ट'], 'Send me alerts': ['ನನಗೆ ಎಚ್ಚರಿಕೆ ಕಳುಹಿಸಿ', 'मुझे अलर्ट भेजें'],
+    'About to close': ['ಮುಚ್ಚುವ ಮೊದಲು', 'बंद होने वाला है'], 'Gate closed': ['ಗೇಟ್ ಮುಚ್ಚಿದಾಗ', 'फाटक बंद'], 'Gate open again': ['ಗೇಟ್ ಮತ್ತೆ ತೆರೆದಾಗ', 'फाटक फिर खुला'],
+    'Quiet at night': ['ರಾತ್ರಿ ಮೌನ', 'रात में शांत'], 'Send a test alert': ['ಪರೀಕ್ಷಾ ಎಚ್ಚರಿಕೆ ಕಳುಹಿಸಿ', 'परीक्षण अलर्ट भेजें'],
+  };
+  const mins = (s) => s.replace(/(\d+) h (\d+) min/g, i ? '$1 घं $2 मिनट' : '$1 ಗಂ $2 ನಿಮಿಷ').replace(/(\d+) min\b/g, i ? '$1 मिनट' : '$1 ನಿಮಿಷ');
+  const P = [
+    [/^Clear for (.+)$/, ['$1 ತೆರೆದಿರುತ್ತದೆ', '$1 तक खुला']],
+    [/^Closes in (.+)$/, ['ಇನ್ನು $1 ನಲ್ಲಿ ಮುಚ್ಚುತ್ತದೆ', '$1 में बंद होगा']],
+    [/^Opens about (\d\d:\d\d)$/, ['ಸುಮಾರು $1ಕ್ಕೆ ತೆರೆಯುತ್ತದೆ', 'लगभग $1 बजे खुलेगा']],
+    [/^Next train at (\d\d:\d\d) · (.*)$/, ['ಮುಂದಿನ ರೈಲು $1ಕ್ಕೆ · $2', 'अगली ट्रेन $1 बजे · $2']],
+    [/^Train at (\d\d:\d\d) · (.*)$/, ['ರೈಲು $1ಕ್ಕೆ · $2', 'ट्रेन $1 बजे · $2']],
+    [/^Just passed: (.*)$/, ['ಈಗಷ್ಟೇ ಹೋಯಿತು: $1', 'अभी गुज़री: $1']],
+    [/^(\d+) trains back to back · (.+) to go$/, ['$1 ರೈಲುಗಳು ಒಂದರ ಹಿಂದೆ ಒಂದು · ಇನ್ನೂ $2', '$1 ट्रेनें लगातार · $2 बाकी']],
+    [/^(.*) · (\d+ min|\d+ h \d+ min) to go(.*)$/, ['$1 · ಇನ್ನೂ $2$3', '$1 · $2 बाकी$3']],
+    [/^(.*) has been standing(?: at (.*?))?(?: for (\d+ min|\d+ h \d+ min))?, ([\d.]+) km away\. It has not left yet; the gate shuts when it does\.$/,
+      [(m) => `${m[1]} ${m[2] ? m[2] + ' ನಲ್ಲಿ ' : ''}${m[3] ? m[3] + ' ರಿಂದ ' : ''}ನಿಂತಿದೆ, ${m[4]} ಕಿ.ಮೀ ದೂರ. ಇನ್ನೂ ಹೊರಟಿಲ್ಲ; ಹೊರಟಾಗ ಗೇಟ್ ಮುಚ್ಚುತ್ತದೆ.`,
+       (m) => `${m[1]} ${m[2] ? m[2] + ' पर ' : ''}${m[3] ? m[3] + ' से ' : ''}खड़ी है, ${m[4]} किमी दूर। अभी नहीं चली; चलते ही फाटक बंद होगा।`]],
+    [/^(.*?) has not left yet(?: \(.*\))?\. About (.+) to the gate once it leaves\.$/, ['$1 ಇನ್ನೂ ಹೊರಟಿಲ್ಲ. ಹೊರಟ ನಂತರ ಗೇಟ್ ತಲುಪಲು ಸುಮಾರು $2.', '$1 अभी नहीं चली। चलने के बाद फाटक तक लगभग $2।']],
+    [/^in (\d+ min|\d+ h \d+ min)$/, ['$1 ನಲ್ಲಿ', '$1 में']],
+    [/^(\d+ min) late$/, ['$1 ತಡ', '$1 देर']],
+    [/^(\d+ min|\d+ h \d+ min)$/, ['$1', '$1']],
+    [/^Left (.*) (\d\d:\d\d)$/, ['$1 ಬಿಟ್ಟಿದೆ $2', '$1 से $2 बजे चली']],
+    [/^At (.*) since (\d\d:\d\d)$/, ['$2 ರಿಂದ $1 ನಲ್ಲಿದೆ', '$2 से $1 पर']],
+    [/^Right (\d+) of (\d+) times(.*)$/, [(m) => `${m[2]} ರಲ್ಲಿ ${m[1]} ಬಾರಿ ಸರಿ`, (m) => `${m[2]} में से ${m[1]} बार सही`]],
+    [/^When it said open$/, ['ತೆರೆದಿದೆ ಎಂದಾಗ', 'जब खुला बताया']], [/^When it said closing soon$/, ['ಶೀಘ್ರದಲ್ಲೇ ಮುಚ್ಚುತ್ತದೆ ಎಂದಾಗ', 'जब जल्द बंद बताया']], [/^When it said closed$/, ['ಮುಚ್ಚಿದೆ ಎಂದಾಗ', 'जब बंद बताया']],
+    [/^right (\d+) of (\d+)$/, [(m) => `${m[2]} ರಲ್ಲಿ ${m[1]} ಸರಿ`, (m) => `${m[2]} में ${m[1]} सही`]],
+  ];
+  const tr = (raw) => {
+    const s = raw.trim();
+    if (!s || !/[A-Za-z]/.test(s)) return null;
+    let out = D[s] ? D[s][i] : null;
+    if (!out) for (const [re, to] of P) {
+      const m = s.match(re);
+      if (m) { out = mins(typeof to[i] === 'function' ? to[i](m) : s.replace(re, to[i])); break; }
+    }
+    return out == null || out === s ? null : raw.replace(s, out);
+  };
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION']);
+  const visit = (n) => {
+    if (n.nodeType === 3) { const t = tr(n.nodeValue); if (t != null) n.nodeValue = t; return; }
+    if (n.nodeType !== 1 || SKIP.has(n.tagName) || n.id === 'langSeg' || n.classList.contains('leaflet-pane')) return;
+    for (const c of n.childNodes) visit(c);
+  };
+  visit(document.body);
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === 'characterData') visit(m.target);
+      else for (const n of m.addedNodes) visit(n);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+})();
+</script>
+
 </body>
 </html>

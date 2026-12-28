@@ -22,7 +22,20 @@ function readAll() {
 }
 function summary(key) {
   const mine = readAll().filter((r) => r.key === key);
-  return { total: mine.length, right: mine.filter((r) => r.right).length };
+  const count = (list) => ({ total: list.length, right: list.filter((r) => r.right).length });
+  const by = {};
+  for (const s of ['open', 'soon', 'closed']) by[s] = count(mine.filter((r) => r.shown === s));
+  return {
+    ...count(mine),
+    by,                                                    // how often each kind of answer was right
+    week: count(mine.filter((r) => Date.now() - r.at < 7 * 24 * 60 * MIN)),
+    latest: mine.slice(-8).reverse().map((r) => ({ at: r.at, shown: r.shown, big: r.big, right: r.right, actual: r.actual })),
+  };
+}
+function summaryFor(body) {
+  const cfg = body && body.cfg;
+  if (!cfg || !cfg.gate || !cfg.s1 || !cfg.s2) throw Object.assign(new Error('Choose a gate first.'), { status: 400 });
+  return summary(gateKey(cfg));
 }
 
 // status(cfg) is the server's own answer for the gate; its view is stored beside the report.
@@ -55,7 +68,24 @@ async function add(body, status) {
   const rec = { at: now, key, label: text(cfg.gate.label, 80), shown, big: text(body.big, 60), right: body.right, actual, seen };
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   fs.appendFileSync(FILE, JSON.stringify(rec) + '\n');
-  return { ok: true, ...summary(key) };
+  return { ok: true };
 }
 
-module.exports = { add, summary, gateKey, readAll };
+// A written note from a user: a problem ("issue") or a suggestion ("idea").
+const NOTES = path.join(CACHE_DIR, 'notes.jsonl');
+function note(body) {
+  const kind = body && (body.kind === 'issue' || body.kind === 'idea') ? body.kind : null;
+  const msg = text(body && body.text, 1000).trim();
+  if (!kind) throw Object.assign(new Error('Choose what kind of note this is.'), { status: 400 });
+  if (msg.length < 5) throw Object.assign(new Error('Please write a few words first.'), { status: 400 });
+  const now = Date.now();
+  while (recentTimes.length && now - recentTimes[0] > 60 * MIN) recentTimes.shift();
+  if (recentTimes.length >= 120) throw Object.assign(new Error('Too many messages right now. Try again later.'), { status: 429 });
+  recentTimes.push(now);
+  try { if (fs.statSync(NOTES).size > MAX_BYTES / 2) throw Object.assign(new Error('The message box is full. Try again later.'), { status: 503 }); } catch (e) { if (e.status) throw e; }
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  fs.appendFileSync(NOTES, JSON.stringify({ at: now, kind, text: msg, gate: text(body.gate, 80), version: text(body.version, 12), lang: text(body.lang, 4) }) + '\n');
+  return { ok: true };
+}
+
+module.exports = { add, note, summary, summaryFor, gateKey, readAll };
