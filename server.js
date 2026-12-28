@@ -98,7 +98,7 @@ async function status(cfg) {
   }
 
   passes.sort((a, b) => a.etaMs - b.etaMs);
-  const opts = { lead: Number(cfg.lead) || 5, clear: Number(cfg.clear) || 2 };
+  const opts = { lead: Number(cfg.lead) || 3, clear: Number(cfg.clear) || 2 };
   const verdict = evaluate(passes, now, opts);
   const upcoming = passes.filter((p) => !p.passed && p.etaMs + opts.clear * MIN >= now).slice(0, 8);
 

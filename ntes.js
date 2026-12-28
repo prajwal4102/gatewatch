@@ -196,4 +196,63 @@ function schedule(number) {
   return run;
 }
 
-module.exports = { board, schedule, cachedSchedule, parseBoard, parseSchedule };
+// ---------- where one train actually is ----------
+// The site's "spot your train" page says which station the train last arrived at or
+// left (including stations it does not stop at) and when. Used to confirm that a train
+// really is on its way to the gate, instead of trusting the station board's forecast.
+
+const RUN_TTL_MS = 60 * 1000;
+const runCache = new Map();
+const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+
+function parseRunning(html, startDate, now = Date.now()) {
+  const id = 'id="train' + String(startDate).toLowerCase() + '"';
+  const i = html.indexOf(id);
+  if (i < 0) return null;
+  const j = html.indexOf('id="train', i + id.length);
+  const block = html.slice(i, j < 0 ? i + 200000 : j);
+  const m = /<h6[^>]*>\s*<b>([\s\S]*?)<\/b>/i.exec(block);
+  if (!m) return null;
+  const text = strip(m[1]);
+  const out = { text, kind: 'other', code: null, station: null, atMs: null };
+  if (/cancel/i.test(text)) out.kind = 'cancelled';
+  else if (/yet to start/i.test(text)) out.kind = 'notstarted';
+  else if (/^depart/i.test(text)) out.kind = 'departed';
+  else if (/^arriv|^reach/i.test(text)) out.kind = 'arrived';
+  const st = /(?:from|at)\s+([A-Z0-9 .'-]+?)\s*\(([A-Z0-9]{1,6})\)/.exec(text);
+  if (st) { out.station = st[1].trim(); out.code = st[2]; }
+  const t = /(\d{1,2}):(\d{2})\s+(\d{1,2})-([A-Za-z]{3})/.exec(text);
+  if (t && MONTHS[t[4].toLowerCase()] != null) {
+    const IST = 330 * 60000;
+    const year = new Date(now + IST).getUTCFullYear();
+    let best = null;
+    for (const y of [year - 1, year, year + 1]) {     // the page gives no year: take the one nearest to now
+      const ms = Date.UTC(y, MONTHS[t[4].toLowerCase()], +t[3], +t[1], +t[2]) - IST;
+      if (best == null || Math.abs(ms - now) < Math.abs(best - now)) best = ms;
+    }
+    out.atMs = best;
+  }
+  return out;
+}
+
+function running(number, startDate) {
+  if (!/^\d{5}$/.test(number) || !/^\d{1,2}-[A-Za-z]{3}-\d{4}$/.test(startDate || '')) return Promise.resolve(null);
+  const key = number + '|' + startDate;
+  const hit = runCache.get(key);
+  if (hit && Date.now() - hit.at < RUN_TTL_MS) return Promise.resolve(hit.value);
+  const run = chain.then(async () => {
+    const again = runCache.get(key);
+    if (again && Date.now() - again.at < RUN_TTL_MS) return again.value;
+    await ensureSession();
+    const html = await post('/tr?opt=TrainRunning&subOpt=FindRunningInstancePop&trainNo=' + number + '&refDate=' + startDate, { trainNo: number });
+    if (/captcha/i.test(strip(html).slice(0, 4000)) && !/Start Date/i.test(html)) throw new Error('NTES asked for a human check; not continuing.');
+    const value = parseRunning(html, startDate);
+    runCache.set(key, { at: Date.now(), value });
+    if (runCache.size > 200) for (const [k, v] of runCache) if (Date.now() - v.at > 10 * RUN_TTL_MS) runCache.delete(k);
+    return value;
+  });
+  chain = run.catch(() => {});
+  return run;
+}
+
+module.exports = { board, schedule, cachedSchedule, parseBoard, parseSchedule, running, parseRunning };

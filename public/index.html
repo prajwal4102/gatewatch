@@ -185,6 +185,7 @@ fitLayout();
   .trow .t { font-size: 21px; font-weight: 750; font-variant-numeric: tabular-nums; }
   .trow .n { font-weight: 650; font-size: 16.5px; overflow-wrap: break-word; line-height: 1.25; }
   .trow .sub { margin-top: 2px; }
+  .trow .note { color: var(--accent); font-weight: 600; }
   .trow .no { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 1px; }
   .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .trow .r { text-align: right; font-size: 14.5px; white-space: nowrap; }
@@ -352,7 +353,7 @@ fitLayout();
         <label for="selB">Station watched on the other side</label>
         <select id="selB"></select>
         <div class="two">
-          <div><label for="lead">Closes before train (min)</label><input type="number" id="lead" min="1" max="30" value="5" inputmode="numeric"></div>
+          <div><label for="lead">Closes before train (min)</label><input type="number" id="lead" min="1" max="30" value="3" inputmode="numeric"></div>
           <div><label for="clear">Opens after train (min)</label><input type="number" id="clear" min="0" max="15" value="2" inputmode="numeric"></div>
         </div>
       </details>
@@ -414,7 +415,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 7</p>
+      <p class="foot" id="ver">Gate Watch · version 8</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -450,6 +451,13 @@ let last = null, lastAt = 0, lastKey = null, prevState = null;
 
 const loadCfg = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const gateKey = (c) => `${c.gate.lat},${c.gate.lng},${c.s1.code},${c.s2.code}`;
+// The gate used to be assumed closed 5 minutes before a train; in practice it closes later. Move saved gates to 3 once.
+(() => {
+  if (localStorage.getItem('gatewatch.lead3')) return;
+  const c = loadCfg();
+  if (c && c.lead === 5) { c.lead = 3; localStorage.setItem(KEY, JSON.stringify(c)); }
+  localStorage.setItem('gatewatch.lead3', '1');
+})();
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 function setErr(node, msg) { node.textContent = msg || ''; node.hidden = !msg; }
@@ -806,7 +814,7 @@ function buildCfg() {
     gate: { lat: c.lat, lng: c.lng, label: roadLabel(c) },
     s1: pickStn(a), s2: pickStn(b),
     sideA: c.sideA.filter((s) => s.code).map(pickStn), sideB: c.sideB.filter((s) => s.code).map(pickStn),
-    lead: +$('lead').value || 5, clear: +$('clear').value || 2,
+    lead: +$('lead').value || 3, clear: +$('clear').value || 2,
   };
 }
 // Settings for any gate, with the stations picked automatically
@@ -823,7 +831,7 @@ function cfgForCrossing(c) {
     gate: { lat: c.lat, lng: c.lng, label: roadLabel(c) },
     s1: pickStn(a), s2: pickStn(b),
     sideA: c.sideA.filter((s) => s.code).map(pickStn), sideB: c.sideB.filter((s) => s.code).map(pickStn),
-    lead: mine.lead || 5, clear: mine.clear || 2,
+    lead: mine.lead || 3, clear: mine.clear || 2,
   };
 }
 function watchGate(cfg) {
@@ -932,17 +940,18 @@ function describe(v, now) {
     };
   }
   if (v.state === 'soon') {
-    return { label: 'Closing soon', big: `Closes in ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}`, why: `Train at ${fmtTime(t.etaMs)} · ${tName}` };
+    return { label: 'Closing soon', big: `Closes in ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}`, why: `Train at ${fmtTime(t.etaMs)} · ${tName}${t.note ? ' · ' + t.note : ''}` };
   }
   const left = dur(Math.max(1, Math.round((v.win.to - now) / MIN)));
   const n = v.win.trains.length;
-  return { label: 'Gate likely closed', big: `Opens about ${fmtTime(v.win.to)}`, why: n > 1 ? `${n} trains back to back · ${left} to go` : `${tName} · ${left} to go` };
+  return { label: 'Gate likely closed', big: `Opens about ${fmtTime(v.win.to)}`, why: n > 1 ? `${n} trains back to back · ${left} to go` : `${tName} · ${left} to go${t.note ? ' · ' + t.note : ''}` };
 }
 
 function trainRow(p, now) {
   const row = el('div', 'trow');
   const mid = el('div');
   mid.append(el('div', 'n', p.name || p.number), el('div', 'sub one', '→ ' + shortName(p.direction.replace(/^towards /, ''))));
+  if (p.note) mid.append(el('div', 'sub one note', p.note));
   const r = el('div', 'r');
   r.append(el('div', null, 'in ' + dur(Math.max(0, Math.round((p.etaMs - now) / MIN)))));
   r.append(p.delayMin > 0 ? el('div', 'late', `${p.delayMin} min late`) : el('div', 'ok', p.source === 'timetable' ? 'scheduled' : 'on time'));

@@ -123,7 +123,7 @@ function cleanCfg(c) {
     gate: { lat: +c.gate.lat, lng: +c.gate.lng, label: text(c.gate.label, 80) },
     s1: station(c.s1), s2: station(c.s2),
     sideA: stations(c.sideA), sideB: stations(c.sideB),
-    lead: num(c.lead, 1, 30, 5), clear: num(c.clear, 0, 15, 2),
+    lead: num(c.lead, 1, 30, 3), clear: num(c.clear, 0, 15, 2),
   };
 }
 const gateKey = (c) => [c.gate.lat.toFixed(5), c.gate.lng.toFixed(5), c.s1.code, c.s2.code, c.lead, c.clear].join('|');

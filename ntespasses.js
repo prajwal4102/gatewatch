@@ -7,6 +7,7 @@ const { MIN } = require('./engine');
 
 const BOARD_HOURS = 4;
 const MAX_NEW_SCHEDULES = 12; // per refresh, to keep the load on NTES small
+const MAX_RUNNING = 4;        // trains whose real position is checked per refresh (the ones nearest the gate)
 const IST = 330 * MIN;
 
 // Trains seen on an earlier refresh, kept until they are past the gate. A train
@@ -53,7 +54,8 @@ function locateGate(stops, gate, sideA, sideB) {
   if (dep == null || arr == null || arr < dep) return null;
   const d1 = distM(p1, gate);
   const d2 = distM(gate, p2);
-  return { gateOffset: dep + (d1 / (d1 + d2)) * (arr - dep), towards: best.towards, first, second, frac: d1 / (d1 + d2) };
+  const frac = d1 / (d1 + d2);
+  return { gateOffset: dep + frac * (arr - dep), towards: best.towards, first, second, frac, gateKm: gateKmOf(first, second, frac) };
 }
 
 // ---------- learning the line ----------
@@ -99,6 +101,11 @@ function learnLine(line, stops, loc) {
   return changed;
 }
 
+// Kilometre mark of the gate along this train's own route (null if the stop list has no distances).
+function gateKmOf(first, second, frac) {
+  return first.km == null || second.km == null ? null : first.km + frac * (second.km - first.km);
+}
+
 function locateByLine(stops, line) {
   const known = stops.filter((st) => line[st.code]);
   for (let i = 0; i + 1 < known.length; i++) {
@@ -108,9 +115,72 @@ function locateByLine(stops, line) {
     const dep = known[i].dep ?? known[i].arr;
     const arr = known[i + 1].arr ?? known[i + 1].dep;
     if (dep == null || arr == null || arr < dep) return null;
-    return { gateOffset: dep + (Math.abs(x1) / (Math.abs(x1) + Math.abs(x2))) * (arr - dep), towards: x2 > 0 ? 'B' : 'A', first: known[i], second: known[i + 1] };
+    const frac = Math.abs(x1) / (Math.abs(x1) + Math.abs(x2));
+    return { gateOffset: dep + frac * (arr - dep), towards: x2 > 0 ? 'B' : 'A', first: known[i], second: known[i + 1], frac, gateKm: gateKmOf(known[i], known[i + 1], frac) };
   }
   return null;
+}
+
+// ---------- confirming a train against its real position ----------
+// How far the train still is from the gate (km, negative once it is past), judged from
+// the station it last reported at. Null when that station cannot be placed.
+function kmToGate(run, meta, line) {
+  if (!run || !run.code) return null;
+  const st = meta.stops.find((x) => x.code === run.code);
+  if (st && st.km != null && meta.loc.gateKm != null) return meta.loc.gateKm - st.km;
+  const x = line[run.code];
+  if (x) return meta.loc.towards === 'B' ? -x : x;
+  return null;
+}
+
+// Adjusts one pass using where the train really is. Returns nothing; edits p.
+function applyRunning(p, meta, run, line, now, track) {
+  if (!run) return;
+  if (run.kind === 'cancelled') { p.cancelled = true; p.note = 'Cancelled'; return; }
+  const { first, second } = meta.loc;
+  const legKm = first.km != null && second.km != null ? second.km - first.km : null;
+  const legMin = (second.arr ?? second.dep) - (first.dep ?? first.arr);
+  // timetables pad the run into big stations, so keep the assumed speed within sensible bounds
+  let speed = Math.min(90, Math.max(40, legKm && legMin > 0 ? legKm / (legMin / 60) : 50));
+  const name = (run.station || run.code || '').replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase());
+  const at = run.atMs ? new Date(run.atMs + IST).toISOString().slice(11, 16) : '';
+  if (run.kind === 'notstarted') {
+    const d = meta.loc.gateKm;                          // distance from its first station
+    if (d != null) p.etaMs = Math.max(p.etaMs, now + (d / speed) * 60 * MIN + MIN);
+    p.note = 'Not started yet';
+    p.held = true;
+    return;
+  }
+  const d = kmToGate(run, meta, line);
+  if (d == null) return;
+  // Two reports from different stations give the train's real speed, which beats the timetable's.
+  if (track && run.atMs) {
+    const prev = track.find((t) => t.code !== run.code);
+    if (prev && run.kind === 'departed' && run.atMs > prev.atMs && prev.d > d) {
+      const seen = (prev.d - d) / ((run.atMs - prev.atMs) / (60 * MIN));
+      if (seen >= 25 && seen <= 130) speed = seen;
+    }
+    if (!track.length || track[0].code !== run.code) track.unshift({ code: run.code, atMs: run.atMs, d });
+    track.length = Math.min(track.length, 3);
+  }
+  if (d < 0) { p.passed = true; p.note = `Already past the gate (${run.kind === 'arrived' ? 'reached' : 'left'} ${name} ${at})`.trim(); return; }
+  const travelMs = (d / speed) * 60 * MIN;
+  if (run.kind === 'departed' && run.atMs) {
+    if (d <= 15) {                                      // close enough to time it from the real departure
+      p.etaMs = run.atMs + travelMs;
+      p.source = 'live-position';
+      p.confirmed = true;
+    } else {
+      p.etaMs = Math.max(p.etaMs, run.atMs + (d / 100) * 60 * MIN);   // cannot get here faster than 100 km/h
+    }
+    p.note = `Left ${name} ${at}`.trim();
+  } else {                                              // standing at a station: it cannot reach the gate sooner than this
+    // While it stands there nobody can say when it will move, so the gate is shown as
+    // "about to close", not "closed": the estimate stays a little over 3 minutes ahead.
+    p.etaMs = Math.max(p.etaMs, now + travelMs + 3.5 * MIN);
+    p.held = true;
+    p.note = `At ${name}${at ? ' since ' + at : ''}`;
+  }
 }
 
 async function getPasses(cfg, now) {
@@ -205,8 +275,12 @@ async function getPasses(cfg, now) {
     remembered.set(key, {
       closeness,
       seenAt: s.fetchedAt,
+      meta: { stops, loc },
+      gone: (remembered.get(key) || {}).gone,
+      track: (remembered.get(key) || {}).track,
       pass: {
         number: num,
+        startDate: s.train.startDate || null,
         name: s.train.name,
         direction: 'towards ' + (loc.towards === 'B' ? s2.name || s2.code : s1.name || s1.code),
         to: loc.towards, // 'A' = towards station 1, 'B' = towards station 2
@@ -221,19 +295,41 @@ async function getPasses(cfg, now) {
   }
   if (pending) warnings.push(`Still learning the routes of ${pending} later trains; refresh again in a minute.`);
 
-  const passes = [];
+  let passes = [];
+  const recOf = new Map();
   for (const [key, r] of remembered) {
     if (r.pass.etaMs < now - 30 * MIN) {
       remembered.delete(key);
       continue;
     }
+    if (r.gone) continue;                      // confirmed past the gate, or cancelled
     const p = { ...r.pass };
     p.dataAgeMin = Math.round((now - r.seenAt) / MIN);
     if (!seenNow.has(key)) p.source = 'board'; // no longer listed: last known estimate
     passes.push(p);
+    recOf.set(p, r);
   }
+
+  // 4. For the trains nearest the gate, check where they really are.
+  const due = passes
+    .filter((p) => p.startDate && p.etaMs > now - 10 * MIN && p.etaMs < now + 25 * MIN)
+    .sort((a, b) => Math.abs(a.etaMs - now) - Math.abs(b.etaMs - now))
+    .slice(0, MAX_RUNNING);
+  for (const p of due) {
+    const r = recOf.get(p);
+    try {
+      r.track = r.track || [];
+      applyRunning(p, r.meta, await ntes.running(p.number, p.startDate), line, now, r.track);
+    } catch (e) {
+      if (/human check/.test(e.message)) { warnings.push(e.message); break; }
+      continue;                                // position unknown: keep the board's forecast
+    }
+    if (p.passed || p.cancelled) r.gone = true;
+    else if (p.etaMs !== r.pass.etaMs) p.delayMin = Math.round((p.etaMs - p.schedMs) / MIN);   // lateness now follows the real position
+  }
+  passes = passes.filter((p) => !p.passed && !p.cancelled);
   passes.sort((a, b) => a.etaMs - b.etaMs);
   return { passes, warnings, window: { fromMs: now - 30 * MIN, toMs: now + BOARD_HOURS * 60 * MIN } };
 }
 
-module.exports = { getPasses, locateGate, locateByLine, learnLine, nearestTime };
+module.exports = { getPasses, locateGate, locateByLine, learnLine, nearestTime, applyRunning, kmToGate };
