@@ -201,7 +201,7 @@ function wording(v, now, label, kind) {
   const t = v.win && v.win.trains[0];
   const name = t ? `${t.number} ${t.name || ''}`.trim() : '';
   if (v.state === 'soon' && kind === 'open') return { title: `${at}gate likely open, briefly`, body: `Closes again in about ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}. Train at ${clock(t.etaMs)} · ${name}` };
-  if (v.state === 'soon' && t.waitKm != null) return { title: `${at}gate can close any moment`, body: `${name} is standing ${t.waitKm} km away. The gate is probably open until it moves.` };
+  if (v.state === 'soon' && t.waitKm != null) return { title: `${at}gate can close any moment`, body: `${name} is standing ${t.waitKm} km away and has not left yet.` };
   if (v.state === 'soon') return { title: `${at}gate closing soon`, body: `Closes in about ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}. Train at ${clock(t.etaMs)} · ${name}` };
   if (v.state === 'closed' && (t.held || t.stuck)) return { title: `${at}gate likely closed`, body: `${name} is waiting nearby.` };
   if (v.state === 'closed') return { title: `${at}gate likely closed`, body: `Should open about ${clock(v.win.to)}. ${v.win.trains.length > 1 ? v.win.trains.length + ' trains back to back' : name}` };
