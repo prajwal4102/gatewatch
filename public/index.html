@@ -13,6 +13,25 @@
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <title>Gate Watch</title>
+<script>
+// Pick the layout from the device, not from the page width the browser reports.
+// A phone in "Desktop site" mode reports a ~980px wide page; without this it got the
+// two-column computer layout, shrunk to fit. Here the page is scaled back up to the
+// phone's real width and always gets the phone layout.
+function fitLayout() {
+  var root = document.documentElement, w = innerWidth, h = innerHeight;
+  var touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
+  var dev = Math.min(screen.width || w, outerWidth > 0 ? outerWidth : Infinity, w);
+  var k = (touch && dev >= 280 && dev < 700 && w > dev * 1.25) ? w / dev : 1;
+  root.style.zoom = k === 1 ? '' : String(k);
+  if (k === 1) root.style.removeProperty('--vh'); else root.style.setProperty('--vh', (h / k) + 'px');
+  var isWide = w / k >= 960 && !(touch && h > w);
+  var changed = root.classList.contains('wide') !== isWide;
+  root.classList.toggle('wide', isWide);
+  return changed;
+}
+fitLayout();
+</script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -78,21 +97,18 @@
   .tabs button span.pill { width: 66px; height: 34px; border-radius: 17px; display: grid; place-items: center; transition: background .2s; }
   .tabs button.on { color: var(--accent); }
   .tabs button.on span.pill { background: var(--accent-soft); }
-  @media (max-width: 959px) {
-    #view .pane { display: none; }
-    body[data-tab="now"] #view .pane[data-tab="now"],
-    body[data-tab="trains"] #view .pane[data-tab="trains"],
-    body[data-tab="map"] #view .pane[data-tab="map"] { display: block; }
-    #view .left { max-width: 640px; margin: 0 auto; }
-    body[data-tab="map"] #view .left { display: none; }
-  }
-  @media (min-width: 960px) {
-    .tabs { display: none; }
-    main { padding-bottom: 32px; padding-top: 18px; }
-    #view:not([hidden]) { display: grid; grid-template-columns: minmax(400px, 480px) minmax(0, 1fr); gap: 20px; align-items: start; }
-    #view .side { position: sticky; top: calc(var(--barh) + 18px); }
-    .only-mobile { display: none !important; }
-  }
+  html:not(.wide) #view .pane { display: none; }
+  html:not(.wide) body[data-tab="now"] #view .pane[data-tab="now"],
+  html:not(.wide) body[data-tab="trains"] #view .pane[data-tab="trains"],
+  html:not(.wide) body[data-tab="map"] #view .pane[data-tab="map"] { display: block; }
+  html:not(.wide) #view .left, html:not(.wide) #view .side { max-width: 640px; margin-left: auto; margin-right: auto; }
+  html:not(.wide) body[data-tab="map"] #view .left { display: none; }
+  html:not(.wide) body[data-tab="map"] .install, html:not(.wide) body[data-tab="trains"] .install { display: none; }
+  html.wide .tabs { display: none; }
+  html.wide main { padding-bottom: 32px; padding-top: 18px; }
+  html.wide #view:not([hidden]) { display: grid; grid-template-columns: minmax(400px, 480px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  html.wide #view .side { position: sticky; top: calc(var(--barh) + 18px); }
+  html.wide .only-mobile { display: none !important; }
 
   /* ---------- the answer ---------- */
   .answer { border-radius: 28px; padding: 26px 22px 24px; margin-bottom: 16px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 14px; min-height: 180px; }
@@ -117,7 +133,7 @@
   @keyframes pulse { 50% { opacity: .45; } }
 
   /* ---------- live track ---------- */
-  .track { position: relative; height: clamp(380px, 54dvh, 470px); margin: 4px 0 2px; }
+  .track { position: relative; height: clamp(380px, calc(var(--vh, 100dvh) * 0.54), 470px); margin: 4px 0 2px; }
   .track .rail { position: absolute; left: 21px; top: 16px; bottom: 16px; width: 6px; border-radius: 3px; background: repeating-linear-gradient(to bottom, var(--rail) 0 10px, transparent 10px 14px); }
   .track .end { position: absolute; left: 0; display: flex; align-items: center; gap: 12px; font-weight: 650; font-size: 16.5px; }
   .track .end i { width: 20px; height: 20px; margin-left: 14px; border-radius: 50%; background: var(--card); border: 4px solid var(--rail); flex: none; }
@@ -185,9 +201,9 @@
   details.adv > summary { cursor: pointer; padding: 10px 0 2px; }
 
   /* ---------- maps ---------- */
-  .map { height: min(50dvh, 420px); min-height: 280px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); z-index: 0; }
-  .map.tall { height: calc(100dvh - var(--barh) - var(--tabh) - var(--sat) - var(--sab) - 214px); min-height: 300px; }
-  @media (min-width: 960px) { .map.tall { height: calc(100dvh - var(--barh) - 250px); } }
+  .map { height: min(calc(var(--vh, 100dvh) * 0.5), 420px); min-height: 280px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); z-index: 0; }
+  .map.tall { height: min(calc(var(--vh, 100dvh) - var(--barh) - var(--tabh) - var(--sat) - var(--sab) - 214px), 640px); min-height: 300px; }
+  html.wide .map.tall { height: min(calc(var(--vh, 100dvh) - var(--barh) - 250px), 680px); }
   .map.full { position: fixed !important; inset: 0; height: 100% !important; width: 100%; z-index: 2000; border-radius: 0; border: 0; }
   body.mapfull { overflow: hidden; }
   .map.full .leaflet-top { top: var(--sat); }
@@ -355,7 +371,7 @@
 
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
-      <p class="foot" id="ver">Gate Watch · version 4</p>
+      <p class="foot" id="ver">Gate Watch · version 5</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -383,7 +399,7 @@
 const $ = (id) => document.getElementById(id);
 const KEY = 'gatewatch.config.v2', LAST_KEY = 'gatewatch.last', ALERT_KEY = 'gatewatch.alerts';
 const MIN = 60000;
-const wide = matchMedia('(min-width: 960px)');
+const wide = { get matches() { return document.documentElement.classList.contains('wide'); } };
 let found = null, selected = 0;
 let pickMap = null, pickLayer = null, pickTiles = null;
 let viewMap = null, viewLayer = null, viewTiles = null;
@@ -453,7 +469,9 @@ function setTab(t) {
 }
 $('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => setTab(b.dataset.go); });
 $('btnAll').onclick = () => setTab('trains');
-wide.addEventListener('change', () => { if (!$('view').hidden && mapVisible()) drawViewMap(loadCfg()); paint(); });
+function refit() { if (fitLayout()) { if (!$('view').hidden && mapVisible()) drawViewMap(loadCfg()); paint(); } }
+addEventListener('resize', refit);
+addEventListener('orientationchange', () => setTimeout(refit, 250));
 $('btnSetup').onclick = () => { location.hash = '#setup'; };
 $('btnBack').onclick = () => { if (location.hash === '#setup') history.back(); };
 addEventListener('hashchange', route);
