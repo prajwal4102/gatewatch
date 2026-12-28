@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a8a" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14224f" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gate Watch">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<title>Gate Watch</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bar: #1f3a8a; --bar-ink: #ffffff; --bg: #eef1f6; --card: #ffffff; --ink: #151a26; --muted: #5d6779; --line: #e1e5ee; --soft: #f4f6fa;
+    --open: #0f7a3a; --open-bg: #dff4e7; --soon: #a65500; --soon-bg: #ffedc7; --closed: #c02222; --closed-bg: #fde3e1;
+    --accent: #1f3a8a; --accent-soft: #e4eafb; --on-accent: #ffffff; --rail: #9aa3b5; --late: #c02222;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.06);
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
+    --barh: 60px; --tabh: 62px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bar: #14224f; --bg: #0d1017; --card: #171b25; --ink: #eceff5; --muted: #9aa4b8; --line: #272d3b; --soft: #1e2331;
+      --open: #5fd896; --open-bg: #11301f; --soon: #ffc76b; --soon-bg: #3a2a0c; --closed: #ff8b82; --closed-bg: #3d1614;
+      --accent: #a9bfff; --accent-soft: #232c4a; --on-accent: #10172e; --rail: #56607a; --late: #ff8b82;
+      --shadow: 0 1px 2px rgba(0,0,0,.5), 0 4px 14px rgba(0,0,0,.3);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; overscroll-behavior-y: contain; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; touch-action: manipulation; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .sub { color: var(--muted); font-size: 13px; }
+
+  /* ---------- top bar ---------- */
+  .bar { background: var(--bar); color: var(--bar-ink); position: sticky; top: 0; z-index: 900; padding-top: var(--sat); }
+  .bar .in { max-width: 1180px; margin: 0 auto; height: var(--barh); padding: 0 calc(12px + var(--sar)) 0 calc(14px + var(--sal)); display: flex; align-items: center; gap: 8px; }
+  .bar h1 { font-size: 17px; margin: 0; font-weight: 700; line-height: 1.2; }
+  .bar .gate { font-size: 12.5px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar .grow { flex: 1; min-width: 0; }
+  .iconbtn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: inherit; display: grid; place-items: center; flex: none; padding: 0; }
+  .iconbtn:hover { background: rgba(255,255,255,.26); }
+  .iconbtn.on { background: #ffd24a; color: #3a2a00; }
+  .iconbtn.spin svg { animation: spin 1s linear infinite; }
+  .iconbtn:focus-visible { outline-color: #fff; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .notice { background: var(--soon-bg); color: var(--soon); font-size: 13.5px; text-align: center; padding: 7px 14px; }
+
+  /* ---------- layout ---------- */
+  main { max-width: 1180px; margin: 0 auto; padding: 12px calc(12px + var(--sar)) calc(var(--tabh) + var(--sab) + 20px) calc(12px + var(--sal)); }
+  body.insetup main { padding-bottom: calc(var(--sab) + 24px); }
+  #setup { max-width: 640px; margin: 0 auto; }
+  .card { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; font-weight: 700; }
+  .err { color: var(--closed); font-size: 14px; margin-top: 8px; }
+  .foot { font-size: 12.5px; color: var(--muted); text-align: center; margin: 12px 8px 0; }
+
+  /* bottom tabs (phones and tablets) */
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 950; background: var(--card); border-top: 1px solid var(--line); display: flex; padding: 0 var(--sar) var(--sab) var(--sal); }
+  .tabs button { flex: 1; height: var(--tabh); border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 650; color: var(--muted); }
+  .tabs button span.pill { width: 60px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background .2s; }
+  .tabs button.on { color: var(--accent); }
+  .tabs button.on span.pill { background: var(--accent-soft); }
+  @media (max-width: 959px) {
+    #view .pane { display: none; }
+    body[data-tab="now"] #view .pane[data-tab="now"],
+    body[data-tab="trains"] #view .pane[data-tab="trains"],
+    body[data-tab="map"] #view .pane[data-tab="map"] { display: block; }
+    #view .left { max-width: 640px; margin: 0 auto; }
+    body[data-tab="map"] #view .left { display: none; }
+  }
+  @media (min-width: 960px) {
+    .tabs { display: none; }
+    main { padding-bottom: 32px; padding-top: 18px; }
+    #view:not([hidden]) { display: grid; grid-template-columns: minmax(380px, 440px) minmax(0, 1fr); gap: 18px; align-items: start; }
+    #view .side { position: sticky; top: calc(var(--barh) + 18px); }
+    .only-mobile { display: none !important; }
+  }
+
+  /* ---------- the answer ---------- */
+  .answer { border-radius: 22px; padding: 20px 20px 18px; margin-bottom: 12px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 12px; transition: background .4s, color .4s; }
+  .answer.open { background: var(--open-bg); color: var(--open); }
+  .answer.soon { background: var(--soon-bg); color: var(--soon); }
+  .answer.closed { background: var(--closed-bg); color: var(--closed); }
+  .answer.none { background: var(--card); color: var(--muted); }
+  .answer .txt { flex: 1; min-width: 0; }
+  .answer .state { font-size: 13px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+  .answer .big { font-size: clamp(23px, 6.6vw, 34px); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; margin-top: 3px; }
+  .answer .why { font-size: 14.5px; margin-top: 7px; color: var(--ink); opacity: .86; }
+  .answer .old { font-size: 12.5px; margin-top: 6px; font-weight: 650; }
+  .gateicon svg { width: clamp(58px, 17vw, 96px); height: auto; display: block; }
+  .gateicon .arm { transform-origin: 28px 62px; transition: transform .7s cubic-bezier(.3,1.3,.5,1); }
+  .answer.open .arm { transform: rotate(-68deg); }
+  .answer.soon .arm { transform: rotate(-34deg); }
+  .gateicon .lamp { opacity: .25; }
+  .answer.soon .lamp, .answer.closed .lamp { animation: blink 1s steps(1) infinite; }
+  .answer.soon .lamp.b, .answer.closed .lamp.b { animation-delay: .5s; }
+  @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .2; } }
+  .skel { display: inline-block; width: 190px; max-width: 70%; height: 30px; border-radius: 8px; background: var(--soft); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+
+  /* ---------- live track ---------- */
+  .track { position: relative; height: clamp(300px, 46dvh, 400px); margin: 4px 0 2px; }
+  .track .rail { position: absolute; left: 21px; top: 16px; bottom: 16px; width: 6px; border-radius: 3px; background: repeating-linear-gradient(to bottom, var(--rail) 0 10px, transparent 10px 14px); }
+  .track .end { position: absolute; left: 0; display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 14px; }
+  .track .end i { width: 16px; height: 16px; margin-left: 16px; border-radius: 50%; background: var(--card); border: 4px solid var(--rail); flex: none; }
+  .track .end.top { top: 4px; }
+  .track .end.bot { bottom: 4px; }
+  .track .gatemark { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 10px; }
+  .track .gatemark i { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--muted); color: var(--card); flex: none; box-shadow: 0 0 0 4px var(--card); }
+  .track .gatemark.open i { background: var(--open); }
+  .track .gatemark.soon i { background: var(--soon); }
+  .track .gatemark.closed i { background: var(--closed); }
+  .track .gatemark span { font-size: 12.5px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .tr { position: absolute; left: 6px; right: 0; display: flex; align-items: center; gap: 10px; transform: translateY(-50%); transition: top 1s linear; }
+  .tr .ic { width: 32px; height: 32px; margin-left: 2px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; box-shadow: 0 0 0 4px var(--card); }
+  .tr.up .ic svg { transform: rotate(180deg); }
+  .tr .lbl { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 5px 9px; font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tr .lbl b { font-weight: 750; }
+  .tr.near .ic { background: var(--closed); color: var(--card); }
+  .track .quiet { position: absolute; left: 62px; font-size: 13px; color: var(--muted); }
+
+  /* ---------- train list ---------- */
+  .trow { display: grid; grid-template-columns: 58px 1fr auto; gap: 10px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+  .trow:first-child { border-top: 0; padding-top: 0; }
+  .trow:last-child { padding-bottom: 0; }
+  .trow .t { font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .trow .n { font-weight: 620; font-size: 14.5px; overflow-wrap: anywhere; }
+  .trow .r { text-align: right; font-size: 13px; white-space: nowrap; }
+  .ok { color: var(--open); font-weight: 650; }
+  .late { color: var(--late); font-weight: 650; }
+  .linkbtn { width: 100%; min-height: 44px; margin-top: 12px; border: 0; background: var(--soft); border-radius: 12px; padding: 10px; font-size: 14px; color: var(--accent); font-weight: 650; }
+  .strip { position: relative; height: 36px; background: var(--soft); border-radius: 9px; overflow: hidden; }
+  .strip i { position: absolute; top: 0; bottom: 0; background: var(--closed); opacity: .8; min-width: 3px; border-radius: 2px; }
+  .strip i.past { opacity: .25; }
+  .strip b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+  .hours { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; font-variant-numeric: tabular-nums; }
+
+  /* ---------- setup ---------- */
+  .search { display: flex; gap: 8px; }
+  .search input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--soft); }
+  .search input:focus { outline: none; border-color: var(--accent); }
+  .btn { border: 0; border-radius: 12px; min-height: 48px; padding: 12px 18px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  .btn.ghost { background: var(--soft); color: var(--accent); border: 1.5px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn.wide { width: 100%; }
+  .btn:disabled { opacity: .5; }
+  .or { text-align: center; color: var(--muted); font-size: 13px; margin: 10px 0; }
+  .places { display: grid; gap: 6px; margin-top: 10px; }
+  .places:empty { display: none; }
+  .place { text-align: left; border: 1px solid var(--line); background: var(--soft); border-radius: 10px; padding: 11px 12px; font-size: 14px; min-height: 44px; }
+  .xlist { display: grid; gap: 8px; margin-top: 10px; }
+  .x { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; text-align: left; width: 100%; padding: 11px 12px; border-radius: 12px; background: var(--soft); border: 1.5px solid var(--line); min-height: 56px; }
+  .x .num { width: 26px; height: 26px; border-radius: 50%; background: var(--muted); color: var(--card); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+  .x.sel { border-color: var(--closed); background: var(--closed-bg); }
+  .x.sel .num { background: #d0342c; color: #fff; }
+  .x .t { font-weight: 650; overflow-wrap: anywhere; }
+  .x .km { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .sticky { position: sticky; bottom: calc(10px + var(--sab)); margin-top: 12px; z-index: 800; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  select, input[type=number] { width: 100%; height: 46px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 11px; background: var(--soft); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  details.adv > summary { cursor: pointer; padding: 10px 0 2px; }
+
+  /* ---------- maps ---------- */
+  .map { height: min(50dvh, 420px); min-height: 280px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); z-index: 0; }
+  .map.tall { height: calc(100dvh - var(--barh) - var(--tabh) - var(--sat) - var(--sab) - 150px); min-height: 300px; }
+  @media (min-width: 960px) { .map.tall { height: calc(100dvh - var(--barh) - 216px); } }
+  .map.full { position: fixed !important; inset: 0; height: 100% !important; width: 100%; z-index: 2000; border-radius: 0; border: 0; }
+  body.mapfull { overflow: hidden; }
+  .map.full .leaflet-top { top: var(--sat); }
+  .map.full .leaflet-bottom { bottom: var(--sab); }
+  .leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+  .mapbtn { background: #fff; color: #151a26; border: 0; border-radius: 9px; box-shadow: 0 1px 5px rgba(0,0,0,.45); min-height: 38px; padding: 8px 12px; font: 650 13px system-ui, sans-serif; display: block; margin-bottom: 6px; white-space: nowrap; }
+  .locbtn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: #fff; color: #444; box-shadow: 0 1px 5px rgba(0,0,0,.45); display: grid; place-items: center; padding: 0; }
+  .locbtn.on { color: #1a73e8; }
+  .locbtn.busy svg { animation: spin 1s linear infinite; }
+  .me { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(26,115,232,.35), 0 1px 4px rgba(0,0,0,.4); }
+  .maphint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 500; background: rgba(20,20,20,.78); color: #fff; font-size: 12px; padding: 5px 10px; border-radius: 999px; pointer-events: none; white-space: nowrap; transition: opacity .3s; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
+  .maphint.off { opacity: 0; }
+  .pin { width: 34px; height: 34px; border-radius: 50% 50% 50% 2px; transform: rotate(-45deg); background: #5f6470; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); display: grid; place-items: center; }
+  .pin b { transform: rotate(45deg); color: #fff; font: 700 14px system-ui, sans-serif; }
+  .pin.sel { background: #d0342c; width: 42px; height: 42px; }
+  .stn { background: #1f3a8a; color: #fff; font: 650 11px system-ui, sans-serif; padding: 2px 6px; border-radius: 6px; border: 1.5px solid #fff; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .stnwrap { width: auto !important; height: auto !important; }
+  .maptools { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
+  .seg button { border: 0; min-height: 38px; padding: 6px 14px; font-size: 13px; background: transparent; }
+  .seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 650; }
+  a.maplink { color: var(--accent); font-size: 13px; text-decoration: none; font-weight: 650; padding: 8px 0; }
+  .gpop { min-width: 210px; font: 14px/1.35 system-ui, sans-serif; color: #151a26; }
+  .gpop .ttl { font-weight: 700; font-size: 14px; margin: 0 18px 6px 0; }
+  .gpop .st { border-radius: 10px; padding: 8px 10px; }
+  .gpop .st.open { background: #e2f5e9; color: #12813f; }
+  .gpop .st.soon { background: #fff0d1; color: #b25e00; }
+  .gpop .st.closed { background: #fde5e3; color: #c62828; }
+  .gpop .st.none { background: #f1f3f7; color: #667085; }
+  .gpop .st small { display: block; font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+  .gpop .st b { display: block; font-size: 18px; font-weight: 800; }
+  .gpop .why { font-size: 12.5px; color: #475067; margin-top: 6px; }
+  .gpop button { margin-top: 8px; width: 100%; min-height: 40px; border: 0; border-radius: 9px; padding: 8px; background: #1f3a8a; color: #fff; font: 700 13px system-ui, sans-serif; }
+  .leaflet-popup-content { margin: 12px; }
+  .map.pop .leaflet-top.leaflet-right { display: none; }
+  .leaflet-container a.leaflet-popup-close-button { width: 32px; height: 32px; font-size: 22px; line-height: 30px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+  }
+</style>
+</head>
+<body data-tab="now">
+<header class="bar"><div class="in">
+  <button class="iconbtn" id="btnBack" title="Back" aria-label="Back to my gate" hidden>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <div class="grow">
+    <h1>Gate Watch</h1>
+    <div class="gate" id="where">Is the railway gate open?</div>
+  </div>
+  <button class="iconbtn" id="btnBell" title="Alert me when the gate changes" aria-label="Alerts" hidden>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+  </button>
+  <button class="iconbtn" id="btnRefresh" title="Refresh" aria-label="Refresh" hidden>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
+  </button>
+  <button class="iconbtn" id="btnSetup" title="Change gate" aria-label="Change gate" hidden>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+  </button>
+</div></header>
+<div class="notice" id="notice" role="status" hidden></div>
+
+<main>
+  <!-- ============ Choose a gate ============ -->
+  <section id="setup" hidden>
+    <div class="card">
+      <h2>Find your railway gate</h2>
+      <div class="search">
+        <input type="search" id="q" placeholder="Area or road, e.g. Medarahalli" aria-label="Area or road name" autocomplete="off" enterkeyhint="search">
+        <button class="btn" id="btnSearch">Search</button>
+      </div>
+      <div class="places" id="places"></div>
+      <div class="or">or</div>
+      <button class="btn ghost wide" id="btnLocate">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        Use my current location
+      </button>
+      <div class="err" id="setupErr" role="alert" hidden></div>
+      <div class="sub" id="setupBusy" hidden style="margin-top:10px">Looking for gates…</div>
+    </div>
+
+    <div class="card" id="pick" hidden>
+      <h2>Tap a gate to see its status</h2>
+      <div class="map" id="mapPick"></div>
+      <div class="maptools">
+        <div class="seg" id="segPick"><button data-l="map" class="on">Map</button><button data-l="sat">Satellite</button></div>
+        <span class="sub" id="pickMsg"></span>
+      </div>
+      <div class="xlist" id="xlist"></div>
+      <details class="adv">
+        <summary class="sub">Advanced settings</summary>
+        <label for="selA">Station watched on one side</label>
+        <select id="selA"></select>
+        <label for="selB">Station watched on the other side</label>
+        <select id="selB"></select>
+        <div class="two">
+          <div><label for="lead">Closes before train (min)</label><input type="number" id="lead" min="1" max="30" value="5" inputmode="numeric"></div>
+          <div><label for="clear">Opens after train (min)</label><input type="number" id="clear" min="0" max="15" value="2" inputmode="numeric"></div>
+        </div>
+      </details>
+      <button class="btn wide sticky" id="btnSave">Watch this gate</button>
+    </div>
+  </section>
+
+  <!-- ============ My gate ============ -->
+  <section id="view" hidden>
+    <div class="left">
+      <div class="pane" data-tab="now">
+        <div class="answer none" id="answer" aria-live="polite">
+          <div class="txt">
+            <div class="state" id="aState">Checking</div>
+            <div class="big" id="aBig"><span class="skel"></span></div>
+            <div class="why" id="aWhy"></div>
+            <div class="old" id="aOld" hidden></div>
+          </div>
+          <div class="gateicon" aria-hidden="true">
+            <svg viewBox="0 0 120 110" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 100h104" stroke-width="3" opacity=".35"/>
+              <path d="M28 100V46" stroke-width="7"/>
+              <circle class="lamp a" cx="12" cy="40" r="6" fill="currentColor" stroke="none"/>
+              <circle class="lamp b" cx="12" cy="57" r="6" fill="currentColor" stroke="none"/>
+              <g class="arm"><path d="M14 62h98" stroke-width="7"/></g>
+              <circle cx="28" cy="62" r="6" fill="currentColor" stroke="none"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Trains coming to the gate <span class="sub" style="font-weight:400">· next 30 min</span></h2>
+          <div class="track" id="track"></div>
+        </div>
+
+        <div class="card only-mobile">
+          <h2>After that</h2>
+          <div id="listMini"></div>
+          <div class="sub" id="emptyMini" hidden>No more trains listed for the next few hours.</div>
+          <button class="linkbtn" id="btnAll">See all trains</button>
+        </div>
+      </div>
+
+      <div class="pane" data-tab="trains">
+        <div class="card">
+          <h2>Next trains</h2>
+          <div id="list"></div>
+          <div class="sub" id="empty" hidden>No trains expected in the next few hours.</div>
+        </div>
+        <div class="card">
+          <h2 id="stripTitle">Busy times ahead</h2>
+          <div class="strip" id="strip"></div>
+          <div class="hours" id="hours"></div>
+          <div class="sub" style="margin-top:8px">Red bars are the times the gate is expected to be closed.</div>
+        </div>
+      </div>
+
+      <p class="foot" id="foot"></p>
+      <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
+      <p class="foot"><button class="linkbtn" id="btnInstall" hidden style="width:auto;padding:10px 18px;margin-top:0">Install Gate Watch as an app</button></p>
+    </div>
+
+    <div class="pane side" data-tab="map">
+      <div class="card" style="margin-bottom:0">
+        <h2 style="margin-bottom:4px">Gates on the map</h2>
+        <div class="sub" id="mapNote" style="margin-bottom:10px">Tap any gate for its status.</div>
+        <div class="map tall" id="mapView"></div>
+        <div class="maptools">
+          <div class="seg" id="segView"><button data-l="map" class="on">Map</button><button data-l="sat">Satellite</button></div>
+          <span class="sub" id="youDist" hidden></span>
+          <a class="maplink" id="gmaps" target="_blank" rel="noopener">Open in Google Maps ↗</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs" id="tabs" aria-label="Sections" hidden>
+  <button data-go="now" class="on"><span class="pill"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 21V8"/><path d="M4 10h16"/><path d="M4 21h4"/></svg></span>Gate</button>
+  <button data-go="trains"><span class="pill"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="14" rx="3"/><path d="M6 11h12M9 21l1.5-4M15 21l-1.5-4"/></svg></span>Trains</button>
+  <button data-go="map"><span class="pill"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13.5M15 6.5V20"/></svg></span>Map</button>
+</nav>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const KEY = 'gatewatch.config.v2', LAST_KEY = 'gatewatch.last', ALERT_KEY = 'gatewatch.alerts';
+const MIN = 60000;
+const wide = matchMedia('(min-width: 960px)');
+let found = null, selected = 0;
+let pickMap = null, pickLayer = null, pickTiles = null;
+let viewMap = null, viewLayer = null, viewTiles = null;
+let last = null, lastAt = 0, lastKey = null, prevState = null;
+
+const loadCfg = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const gateKey = (c) => `${c.gate.lat},${c.gate.lng},${c.s1.code},${c.s2.code}`;
+const fmtTime = (ms) => new Date(ms).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function setErr(node, msg) { node.textContent = msg || ''; node.hidden = !msg; }
+function notice(msg) { $('notice').textContent = msg || ''; $('notice').hidden = !msg; }
+const dur = (m) => m < 1 ? 'now' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+const shortName = (s) => s.replace(/\s*\(.*\)\s*$/, '').replace(/ Junction$/i, ' Jn');
+
+// ================= screens =================
+function show(which) {
+  const view = which === 'view';
+  $('setup').hidden = view;
+  $('view').hidden = !view;
+  $('tabs').hidden = !view;
+  document.body.classList.toggle('insetup', !view);
+  for (const id of ['btnRefresh', 'btnSetup', 'btnBell']) $(id).hidden = !view;
+}
+// The address decides the screen, so the phone's Back button works inside the installed app.
+function route() {
+  const cfg = loadCfg();
+  const setup = !cfg || location.hash === '#setup';
+  $('btnBack').hidden = !(setup && cfg);
+  if (setup) {
+    $('where').textContent = cfg ? 'Choose another gate' : 'Is the railway gate open?';
+    show('setup');
+    notice('');
+    if (pickMap) setTimeout(() => pickMap.invalidateSize(), 0);
+    return;
+  }
+  $('where').textContent = `${cfg.gate.label} · ${shortName(cfg.s1.name)} ↔ ${shortName(cfg.s2.name)}`;
+  show('view');
+  paintBell();
+  if (lastKey !== gateKey(cfg)) {           // a different gate: start clean, reuse a recent saved answer
+    last = null; prevState = null; lastKey = gateKey(cfg);
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAST_KEY));
+      if (saved && saved.key === lastKey && Date.now() - saved.at < 10 * MIN) { last = saved.j; lastAt = saved.at; drawStrip(last); }
+    } catch {}
+    if (!last) blank();
+    paint();
+    refresh();
+  } else if (Date.now() - lastAt > 45000) refresh();
+  if (mapVisible()) drawViewMap(cfg);
+}
+function blank() {
+  $('answer').className = 'answer none';
+  $('aState').textContent = 'Checking';
+  $('aBig').replaceChildren(el('span', 'skel'));
+  $('aWhy').textContent = 'Reading live train data…';
+  $('aOld').hidden = true;
+  for (const id of ['track', 'list', 'listMini', 'strip', 'hours']) $(id).replaceChildren();
+  $('foot').textContent = '';
+}
+const mapVisible = () => wide.matches || document.body.dataset.tab === 'map';
+function setTab(t) {
+  document.body.dataset.tab = t;
+  $('tabs').querySelectorAll('button').forEach((b) => { const on = b.dataset.go === t; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  scrollTo(0, 0);
+  if (t === 'map') drawViewMap(loadCfg());
+  if (t === 'now') paint();
+}
+$('tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => setTab(b.dataset.go); });
+$('btnAll').onclick = () => setTab('trains');
+wide.addEventListener('change', () => { if (!$('view').hidden && mapVisible()) drawViewMap(loadCfg()); paint(); });
+$('btnSetup').onclick = () => { location.hash = '#setup'; };
+$('btnBack').onclick = () => { if (location.hash === '#setup') history.back(); };
+addEventListener('hashchange', route);
+
+// ================= maps =================
+const TILES = {
+  map: ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }],
+  sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri' }],
+};
+const hasMap = () => typeof L !== 'undefined';
+function setTiles(map, current, kind) {
+  if (current) map.removeLayer(current);
+  return L.tileLayer(TILES[kind][0], TILES[kind][1]).addTo(map);
+}
+function wireSeg(segId, apply) {
+  $(segId).querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      $(segId).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      apply(b.dataset.l);
+    };
+  });
+}
+
+// live location: one watcher shared by every map
+const me = { pos: null, watchId: null, maps: new Set(), following: null, then: null };
+function drawMe(m) {
+  if (!me.pos) return;
+  const ll = [me.pos.lat, me.pos.lng];
+  if (!m._meDot) {
+    m._meRing = L.circle(ll, { radius: me.pos.acc, color: '#1a73e8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(m);
+    m._meDot = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 2000 }).addTo(m);
+  } else {
+    m._meDot.setLatLng(ll);
+    m._meRing.setLatLng(ll).setRadius(me.pos.acc);
+  }
+}
+function locate(map, say, then) {
+  if (!navigator.geolocation) return say('This browser cannot share location.');
+  if (map) me.maps.add(map);
+  if (me.pos) {
+    if (map) { drawMe(map); map.flyTo([me.pos.lat, me.pos.lng], Math.max(map.getZoom(), 16), { duration: 0.5 }); }
+    if (then) then(me.pos);
+    return;
+  }
+  document.querySelectorAll('.locbtn').forEach((b) => b.classList.add('busy'));
+  me.following = map;
+  me.then = then;
+  if (me.watchId != null) return;
+  me.watchId = navigator.geolocation.watchPosition(
+    (p) => {
+      me.pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 30 };
+      document.querySelectorAll('.locbtn').forEach((b) => { b.classList.remove('busy'); b.classList.add('on'); });
+      me.maps.forEach(drawMe);
+      if (me.following) { me.following.flyTo([me.pos.lat, me.pos.lng], Math.max(me.following.getZoom(), 16), { duration: 0.5 }); me.following = null; }
+      if (me.then) { const f = me.then; me.then = null; f(me.pos); }
+      updateDistance();
+    },
+    (err) => {
+      navigator.geolocation.clearWatch(me.watchId);
+      me.watchId = null;
+      me.then = null;
+      document.querySelectorAll('.locbtn').forEach((b) => b.classList.remove('busy'));
+      say(err.code === 1 ? 'Location is blocked for this app. Allow it in the browser, or search by name.' : 'Could not get your location. Search by name instead.');
+    },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }
+  );
+}
+function updateDistance() {
+  const cfg = loadCfg(), out = $('youDist');
+  if (!cfg || !me.pos) return;
+  const R = 6371, r = Math.PI / 180;
+  const a = Math.sin((cfg.gate.lat - me.pos.lat) * r / 2) ** 2 + Math.cos(me.pos.lat * r) * Math.cos(cfg.gate.lat * r) * Math.sin((cfg.gate.lng - me.pos.lng) * r / 2) ** 2;
+  const km = 2 * R * Math.asin(Math.sqrt(a));
+  out.textContent = km < 1 ? `You are ${Math.round(km * 1000)} m away` : `You are ${km.toFixed(1)} km away`;
+  out.hidden = false;
+}
+
+function makeMap(id, jumps) {
+  const box = $(id);
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const map = L.map(id, { zoomControl: false, scrollWheelZoom: false, zoomSnap: 0.5, wheelPxPerZoomLevel: 90, tapTolerance: 20 });
+  const hint = el('div', 'maphint', touch ? 'Pinch to zoom · drag to move' : 'Click the map, then scroll to zoom');
+  box.append(hint);
+  const say = (msg) => { hint.textContent = msg; hint.classList.remove('off'); setTimeout(() => hint.classList.add('off'), 6000); };
+  const wake = () => { map.scrollWheelZoom.enable(); hint.classList.add('off'); };
+  map.on('click', wake);
+  map.on('dragstart', wake);
+  map.on('popupopen', () => box.classList.add('pop'));   // the pop-up gets the top of the map to itself
+  map.on('popupclose', () => box.classList.remove('pop'));
+  setTimeout(() => hint.classList.add('off'), 7000);
+  box.addEventListener('mouseleave', () => { if (!box.classList.contains('full')) map.scrollWheelZoom.disable(); });
+
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  const Loc = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd() {
+      const b = el('button', 'locbtn');
+      b.type = 'button';
+      b.title = 'Show my location';
+      b.setAttribute('aria-label', 'Show my location');
+      b.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+      L.DomEvent.disableClickPropagation(b);
+      b.onclick = () => locate(map, say);
+      return b;
+    },
+  });
+  map.addControl(new Loc());
+  const Tools = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd() {
+      const wrap = L.DomUtil.create('div');
+      L.DomEvent.disableClickPropagation(wrap);
+      const full = el('button', 'mapbtn', '⛶ Full screen');
+      full.type = 'button';
+      const setFull = (on) => {
+        box.classList.toggle('full', on);
+        document.body.classList.toggle('mapfull', on);
+        full.textContent = on ? '✕ Close map' : '⛶ Full screen';
+        if (on) wake();
+        setTimeout(() => map.invalidateSize(), 50);
+      };
+      full.onclick = () => setFull(!box.classList.contains('full'));
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.classList.contains('full')) setFull(false); });
+      wrap.append(full);
+      for (const [label, fn] of jumps) {
+        const b = el('button', 'mapbtn', label);
+        b.type = 'button';
+        b.onclick = fn;
+        wrap.append(b);
+      }
+      return wrap;
+    },
+  });
+  map.addControl(new Tools());
+  map._say = say;
+  return map;
+}
+const pinIcon = (n, sel) => L.divIcon({ className: '', html: `<div class="pin${sel ? ' sel' : ''}"><b>${n}</b></div>`, iconSize: sel ? [42, 42] : [34, 34], iconAnchor: sel ? [21, 42] : [17, 34] });
+const stnIcon = (code) => L.divIcon({ className: 'stnwrap', html: `<div class="stn">${code.replace(/[^A-Z0-9]/gi, '')}</div>`, iconSize: null, iconAnchor: [16, 11] });
+
+// ================= choosing a gate =================
+function roadLabel(c) {
+  if (c.roadName) return c.roadName;
+  const kind = { primary: 'main road', secondary: 'main road', tertiary: 'main road', trunk: 'highway', residential: 'residential street', service: 'service road', footway: 'footpath', path: 'path', track: 'track', unclassified: 'minor road', pedestrian: 'pedestrian way' }[c.roadKind];
+  return 'Unnamed ' + (kind || 'road');
+}
+function nearLabel(c) {
+  const all = [...c.sideA, ...c.sideB].filter((s) => s.code).sort((a, b) => a.distKm - b.distKm);
+  return all[0] ? `${all[0].distKm} km from ${shortName(all[0].name)} station` : 'no station nearby';
+}
+
+async function searchPlace() {
+  const q = $('q').value.trim();
+  setErr($('setupErr'), '');
+  $('places').replaceChildren();
+  if (q.length < 3) return setErr($('setupErr'), 'Type an area or road name.');
+  $('q').blur();
+  $('setupBusy').hidden = false;
+  try {
+    const r = await fetch('/api/geocode?q=' + encodeURIComponent(q));
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Search failed');
+    if (!j.places.length) throw new Error('No place found with that name. Try a nearby area.');
+    if (j.places.length === 1) return search(j.places[0].lat.toFixed(5), j.places[0].lng.toFixed(5));
+    $('places').replaceChildren(...j.places.map((p) => {
+      const b = el('button', 'place', p.name);
+      b.onclick = () => { $('places').replaceChildren(); search(p.lat.toFixed(5), p.lng.toFixed(5)); };
+      return b;
+    }));
+  } catch (e) {
+    setErr($('setupErr'), navigator.onLine === false ? 'You are offline. Connect to the internet to search.' : e.message);
+  } finally {
+    $('setupBusy').hidden = true;
+  }
+}
+
+async function search(lat, lng, keepView) {
+  setErr($('setupErr'), '');
+  $('setupBusy').hidden = false;
+  if (!keepView) $('pick').hidden = true;
+  try {
+    const r = await fetch(`/api/setup?lat=${lat}&lng=${lng}`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Lookup failed');
+    if (!j.crossings.length) throw new Error('No railway gates found within 5 km of there.');
+    found = j.crossings;
+    selected = 0;
+    $('pick').hidden = false;
+    drawPick(!keepView);
+    $('pickMsg').textContent = `${found.length} gate${found.length > 1 ? 's' : ''} found`;
+    setTimeout(() => showGatePopup(selected), 600); // nearest gate's status straight away
+    if (!keepView) $('pick').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    const msg = navigator.onLine === false ? 'You are offline. Connect to the internet to find gates.' : e.message;
+    setErr($('setupErr'), msg);
+    if (keepView && pickMap) pickMap._say(msg);
+  } finally {
+    $('setupBusy').hidden = true;
+  }
+}
+
+function drawPick(fit) {
+  $('xlist').replaceChildren(...found.slice(0, 8).map((c, i) => {
+    const b = el('button', 'x' + (i === selected ? ' sel' : ''));
+    const mid = el('span');
+    mid.append(el('div', 't', roadLabel(c)), el('div', 'sub', nearLabel(c)));
+    b.append(el('span', 'num', i + 1), mid, el('span', 'km', `${c.tracks} track${c.tracks > 1 ? 's' : ''}`));
+    b.onclick = () => choose(i, true);
+    return b;
+  }));
+  $('btnSave').textContent = `Watch gate ${selected + 1} · ${roadLabel(found[selected])}`;
+  fillStations();
+
+  if (!hasMap()) { $('mapPick').textContent = 'Map could not load (no internet?). Use the list below.'; return; }
+  if (!pickMap) {
+    pickMap = makeMap('mapPick', [
+      ['🔍 Search this area', async (e) => {
+        const b = e.currentTarget, c = pickMap.getCenter();
+        b.disabled = true; b.textContent = 'Searching…';
+        await search(c.lat.toFixed(5), c.lng.toFixed(5), true);
+        b.disabled = false; b.textContent = '🔍 Search this area';
+      }],
+      ['All gates', () => fitAll()],
+    ]);
+    pickTiles = setTiles(pickMap, null, 'map');
+    wireSeg('segPick', (k) => { pickTiles = setTiles(pickMap, pickTiles, k); });
+  }
+  if (pickLayer) pickMap.removeLayer(pickLayer);
+  pickLayer = L.layerGroup().addTo(pickMap);
+  const sel = found[selected];
+  for (const s of [...sel.sideA.slice(0, 2), ...sel.sideB.slice(0, 2)]) {
+    if (s.code) L.marker([s.lat, s.lng], { icon: stnIcon(s.code), interactive: false }).addTo(pickLayer);
+  }
+  found.forEach((c, i) => {
+    L.marker([c.lat, c.lng], { icon: pinIcon(i + 1, i === selected), zIndexOffset: i === selected ? 1000 : 0 })
+      .bindTooltip(`${i + 1}. ${roadLabel(c)}`, { direction: 'top', offset: [0, -34] })
+      .on('click', () => choose(i, false)).addTo(pickLayer);
+  });
+  setTimeout(() => { pickMap.invalidateSize(); if (fit) fitAll(); }, 0);
+}
+function fitAll() {
+  const near = found.filter((c, i) => i < 4 || c.distFromYouKm <= 1.5);
+  pickMap.fitBounds(L.latLngBounds(near.map((c) => [c.lat, c.lng])).pad(0.3), { maxZoom: 16 });
+}
+function choose(i, fly) {
+  selected = i;
+  drawPick(false);
+  if (!pickMap) return;
+  const at = L.latLng(found[i].lat, found[i].lng);
+  if (fly) { pickMap.flyTo(at, Math.max(pickMap.getZoom(), 16), { duration: 0.5 }); $('mapPick').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  else if (!pickMap.getBounds().pad(-0.15).contains(at)) pickMap.panTo(at);
+  showGatePopup(i);
+}
+function fillStations() {
+  const c = found[selected];
+  for (const [id, list] of [['selA', c.sideA], ['selB', c.sideB]]) {
+    $(id).replaceChildren(...list.filter((s) => s.code).map((s) => {
+      const o = el('option', null, `${s.name} (${s.code}) · ${s.distKm} km`);
+      o.value = list.indexOf(s);
+      return o;
+    }));
+    const jn = list.filter((s) => s.code).slice(0, 4).find((s) => /junction|\bjn\b/i.test(s.name));
+    if (jn) $(id).value = list.indexOf(jn);
+  }
+}
+
+const pickStn = (s) => ({ code: s.code, name: s.name, lat: s.lat, lng: s.lng });
+// The settings for the gate selected on the chooser, or null if it has no station on one side.
+function buildCfg() {
+  const c = found[selected];
+  const a = c.sideA[+$('selA').value];
+  const b = c.sideB[+$('selB').value];
+  if (!a || !b) return null;
+  return {
+    gate: { lat: c.lat, lng: c.lng, label: roadLabel(c) },
+    s1: pickStn(a), s2: pickStn(b),
+    sideA: c.sideA.filter((s) => s.code).map(pickStn), sideB: c.sideB.filter((s) => s.code).map(pickStn),
+    lead: +$('lead').value || 5, clear: +$('clear').value || 2,
+  };
+}
+// Settings for any gate, with the stations picked automatically
+// (a nearby junction if there is one, otherwise the nearest station).
+function cfgForCrossing(c) {
+  const best = (list) => {
+    const ok = list.filter((s) => s.code);
+    return ok.slice(0, 4).find((s) => /junction|\bjn\b/i.test(s.name)) || ok[0];
+  };
+  const a = best(c.sideA), b = best(c.sideB);
+  if (!a || !b) return null;
+  const mine = loadCfg() || {};
+  return {
+    gate: { lat: c.lat, lng: c.lng, label: roadLabel(c) },
+    s1: pickStn(a), s2: pickStn(b),
+    sideA: c.sideA.filter((s) => s.code).map(pickStn), sideB: c.sideB.filter((s) => s.code).map(pickStn),
+    lead: mine.lead || 5, clear: mine.clear || 2,
+  };
+}
+function watchGate(cfg) {
+  localStorage.setItem(KEY, JSON.stringify(cfg));
+  if (pickMap) pickMap.closePopup();
+  if (viewMap) viewMap.closePopup();
+  if (location.hash === '#setup') history.replaceState(null, '', location.pathname);
+  setTab('now');
+  route();
+}
+
+// Tapping a gate on any map shows its live status in a pop-up.
+let popSeq = 0;
+async function gatePopup(map, c, title, cfg, watch) {
+  const seq = ++popSeq;
+  const box = el('div', 'gpop');
+  const st = el('div', 'st none');
+  const small = el('small', null, 'Checking'), big = el('b', null, '…');
+  st.append(small, big);
+  const why = el('div', 'why', 'Reading live train data…');
+  box.append(el('div', 'ttl', title), st, why);
+  if (watch && cfg) {
+    const btn = el('button', null, watch.label);
+    btn.type = 'button';
+    btn.onclick = watch.run;
+    box.append(btn);
+  }
+  L.popup({ offset: [0, -36], autoPanPaddingTopLeft: [16, 16], autoPanPaddingBottomRight: [70, 16], closeOnClick: false })
+    .setLatLng([c.lat, c.lng]).setContent(box).openOn(map);
+
+  if (!cfg) {
+    small.textContent = 'No status';
+    big.textContent = 'Cannot track';
+    why.textContent = 'No known station on one side of this gate.';
+    return;
+  }
+  for (let attempt = 0; attempt < 8; attempt++) {
+    let j;
+    try {
+      const r = await fetch('/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+      j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Could not check this gate');
+    } catch (e) {
+      if (seq !== popSeq) return;
+      small.textContent = 'No answer'; big.textContent = '—';
+      why.textContent = navigator.onLine === false ? 'You are offline.' : e.message;
+      return;
+    }
+    if (seq !== popSeq) return; // another gate was tapped meanwhile
+    const v = judge(j.upcoming, j.now, j.opts);
+    const d = describe(v, j.now);
+    const learning = (j.warnings || []).some((w) => /Still learning/.test(w));
+    st.className = 'st ' + v.state;
+    small.textContent = d.label;
+    big.textContent = d.big;
+    why.textContent = d.why + (learning ? ' · still loading trains…' : '');
+    if (!learning) return;
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+}
+function showGatePopup(i) {
+  if (!pickMap) return;
+  gatePopup(pickMap, found[i], `${i + 1}. ${roadLabel(found[i])}`, buildCfg(), { label: 'Watch this gate', run: () => $('btnSave').click() });
+}
+
+$('btnSearch').onclick = searchPlace;
+$('q').onkeydown = (e) => { if (e.key === 'Enter') searchPlace(); };
+$('btnLocate').onclick = () => {
+  setErr($('setupErr'), '');
+  $('setupBusy').hidden = false;
+  locate(null, (msg) => { $('setupBusy').hidden = true; setErr($('setupErr'), msg); }, (p) => search(p.lat.toFixed(5), p.lng.toFixed(5)));
+};
+$('btnSave').onclick = () => {
+  const cfg = buildCfg();
+  if (!cfg) return setErr($('setupErr'), 'This gate has no known station on one side, so trains cannot be tracked for it. Try another gate.');
+  watchGate(cfg);
+};
+
+// ================= my gate =================
+// The gate is treated as closed from `lead` minutes before a train to `clear` minutes after.
+function judge(passes, now, opts) {
+  const wins = [];
+  for (const p of passes) {
+    const a = p.etaMs - opts.lead * MIN, b = p.etaMs + opts.clear * MIN;
+    if (b < now) continue;
+    const w = wins[wins.length - 1];
+    if (w && a <= w.to) { w.to = Math.max(w.to, b); w.trains.push(p); }
+    else wins.push({ from: a, to: b, trains: [p] });
+  }
+  const w = wins[0];
+  if (!w) return { state: 'open', win: null };
+  if (now >= w.from) return { state: 'closed', win: w };
+  if (w.from - now <= 10 * MIN) return { state: 'soon', win: w };
+  return { state: 'open', win: w };
+}
+// Words for a verdict: used by the big answer and by the map pop-ups.
+function describe(v, now) {
+  const t = v.win && v.win.trains[0];
+  const tName = t ? `${t.number} ${t.name}` : '';
+  if (v.state === 'open') {
+    return {
+      label: 'Gate likely open',
+      big: v.win ? `Clear for ${dur(Math.round((v.win.from - now) / MIN))}` : 'No trains due',
+      why: v.win ? `Next train at ${fmtTime(t.etaMs)} · ${tName}` : 'Nothing listed for the next few hours.',
+    };
+  }
+  if (v.state === 'soon') {
+    return { label: 'Closing soon', big: `Closes in ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}`, why: `Train at ${fmtTime(t.etaMs)} · ${tName}` };
+  }
+  const left = dur(Math.max(1, Math.round((v.win.to - now) / MIN)));
+  const n = v.win.trains.length;
+  return { label: 'Gate likely closed', big: `Opens about ${fmtTime(v.win.to)}`, why: n > 1 ? `${n} trains back to back · ${left} to go` : `${tName} · ${left} to go` };
+}
+
+function trainRow(p, now) {
+  const row = el('div', 'trow');
+  const mid = el('div');
+  mid.append(el('div', 'n', `${p.number} ${p.name}`), el('div', 'sub', '→ ' + shortName(p.direction.replace(/^towards /, ''))));
+  const r = el('div', 'r');
+  r.append(el('div', null, 'in ' + dur(Math.max(0, Math.round((p.etaMs - now) / MIN)))));
+  r.append(p.delayMin > 0 ? el('div', 'late', `${p.delayMin} min late`) : el('div', 'ok', p.source === 'timetable' ? 'scheduled' : 'on time'));
+  row.append(el('div', 't', fmtTime(p.etaMs)), mid, r);
+  return row;
+}
+
+function paint() {
+  const cfg = loadCfg();
+  if (!last || !cfg || $('view').hidden) return;
+  const now = last.now + (Date.now() - lastAt); // server clock, ticking
+  const passes = last.upcoming.filter((p) => p.etaMs + last.opts.clear * MIN >= now);
+  const v = judge(passes, now, last.opts);
+  const d = describe(v, now);
+  $('answer').className = 'answer ' + v.state;
+  $('aState').textContent = d.label;
+  $('aBig').textContent = d.big;
+  $('aWhy').textContent = d.why;
+
+  const ageMin = Math.floor((Date.now() - lastAt) / MIN);
+  $('aOld').hidden = ageMin < 3;
+  $('aOld').textContent = `Based on train data from ${ageMin} min ago`;
+
+  drawTrack(cfg, passes, now, v.state);
+
+  $('list').replaceChildren(...passes.slice(0, 8).map((p) => trainRow(p, now)));
+  $('empty').hidden = passes.length > 0;
+  const later = passes.filter((p) => (p.etaMs - now) / MIN > 30).slice(0, 3);  // the track already shows the first 30 min
+  $('listMini').replaceChildren(...later.map((p) => trainRow(p, now)));
+  $('emptyMini').hidden = later.length > 0;
+
+  const age = Math.round((Date.now() - lastAt) / 1000);
+  $('foot').textContent = `Updated ${age < 10 ? 'just now' : age < 90 ? age + ' sec ago' : Math.round(age / 60) + ' min ago'}`
+    + (last.mode === 'demo' ? ' · demo data' : ' · live data from NTES')
+    + ((last.warnings || []).length ? ' · ' + last.warnings.join(' · ') : '');
+
+  if (prevState && prevState !== v.state) notify(v.state, d.big, d.why);
+  prevState = v.state;
+}
+
+// A straight piece of track: station 1 on top, station 2 at the bottom, the gate
+// in the middle, and each train placed by how many minutes it is from the gate.
+function drawTrack(cfg, passes, now, state) {
+  const box = $('track');
+  if (!box.clientHeight) return; // this tab is not on screen
+  const H = box.clientHeight, mid = H / 2, GAP = 40, PAD = 50, STEP = 36, SPAN = 30;
+  const nodes = [el('div', 'rail')];
+  const top = el('div', 'end top'); top.append(el('i'), el('span', null, shortName(cfg.s1.name)));
+  const bot = el('div', 'end bot'); bot.append(el('i'), el('span', null, shortName(cfg.s2.name)));
+  const g = el('div', 'gatemark ' + state);
+  const gi = el('i');
+  gi.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 21V8"/><path d="M4 10h16"/><path d="M4 21h4"/></svg>';
+  g.append(gi, el('span', null, 'Your gate'));
+  nodes.push(top, bot, g);
+
+  const near = passes.map((p) => ({ p, m: (p.etaMs - now) / MIN })).filter((x) => x.m <= SPAN && x.m > -last.opts.clear);
+  const placed = { up: [], down: [] };
+  for (const x of near) {
+    // heading for station 2 (bottom) means it comes down from the top
+    const fromTop = x.p.to ? x.p.to === 'B' : x.p.direction === 'towards ' + (cfg.s2.name || cfg.s2.code);
+    const f = Math.max(0, x.m) / SPAN;
+    let y = fromTop ? mid - GAP - f * (mid - GAP - PAD) : mid + GAP + f * (mid - GAP - PAD);
+    const side = fromTop ? placed.down : placed.up;
+    for (const used of side) if (Math.abs(used - y) < STEP) y = fromTop ? used - STEP : used + STEP;
+    if (y < PAD - 6 || y > H - PAD + 6) continue; // no room left on this side; it is still in the list
+    side.push(y);
+    const tr = el('div', 'tr ' + (fromTop ? 'down' : 'up') + (x.m <= last.opts.lead ? ' near' : ''));
+    tr.style.top = y + 'px';
+    const ic = el('div', 'ic');
+    ic.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg>';
+    const lbl = el('div', 'lbl');
+    lbl.append(el('b', null, x.m < 1 ? 'At the gate' : `${Math.round(x.m)} min`), ` · ${x.p.name || x.p.number}`);
+    tr.append(ic, lbl);
+    nodes.push(tr);
+  }
+  if (!near.length) {
+    const q = el('div', 'quiet', 'No train within 30 minutes');
+    q.style.top = (mid - 70) + 'px';
+    nodes.push(q);
+  }
+  box.replaceChildren(...nodes);
+}
+
+function drawStrip(j) {
+  const strip = $('strip');
+  strip.replaceChildren();
+  if (!j.window) return;
+  const from = j.window.fromMs, span = j.window.toMs - from;
+  for (const p of j.timeline) {
+    const a = p.etaMs - j.opts.lead * MIN, b = p.etaMs + j.opts.clear * MIN;
+    if (b < from || a > j.window.toMs) continue;
+    const i = el('i', p.passed ? 'past' : null);
+    i.style.left = ((a - from) / span * 100) + '%';
+    i.style.width = ((b - a) / span * 100) + '%';
+    strip.append(i);
+  }
+  const mark = el('b');
+  mark.style.left = ((j.now - from) / span * 100) + '%';
+  strip.append(mark);
+  $('stripTitle').textContent = `Busy times · next ${Math.round((j.window.toMs - j.now) / 3600000)} hours (${j.listedTrains} trains)`;
+  $('hours').replaceChildren(...[0, 1, 2, 3, 4].map((k) => el('span', null, fmtTime(from + span * k / 4))));
+}
+
+async function refresh() {
+  const cfg = loadCfg();
+  if (!cfg || refresh.busy) return;
+  refresh.busy = true;
+  const key = gateKey(cfg);
+  $('btnRefresh').classList.add('spin');
+  try {
+    const r = await fetch('/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Could not check the gate');
+    if (key === lastKey) {                   // ignore an answer for a gate that was changed meanwhile
+      last = j; lastAt = Date.now();
+      try { localStorage.setItem(LAST_KEY, JSON.stringify({ key, at: lastAt, j })); } catch {}
+      notice(j.mode === 'demo' ? 'Demo mode: these trains are made up.' : '');
+      drawStrip(j);
+      paint();
+      // While train routes are still being learned, come back sooner.
+      if ((j.warnings || []).some((w) => /Still learning/.test(w))) setTimeout(refresh, 4000);
+    }
+  } catch (e) {
+    const offline = navigator.onLine === false;
+    if (last) notice(`${offline ? 'You are offline.' : 'Could not update.'} Showing the answer from ${fmtTime(last.now)}.`);
+    else {
+      notice(offline ? 'You are offline. Connect to the internet to check the gate.' : 'Could not check the gate: ' + e.message);
+      $('aState').textContent = 'No answer';
+      $('aBig').textContent = '—';
+      $('aWhy').textContent = 'Tap refresh to try again.';
+    }
+  } finally {
+    refresh.busy = false;
+    $('btnRefresh').classList.remove('spin');
+    const now = loadCfg();
+    if (now && gateKey(now) !== key && !$('view').hidden) refresh(); // the gate changed while loading: fetch the new one
+  }
+}
+
+// ---------- map of nearby gates ----------
+let nearGates = { key: null, list: [] };
+const sameGate = (c, cfg) => Math.abs(c.lat - cfg.gate.lat) < 0.0006 && Math.abs(c.lng - cfg.gate.lng) < 0.0006;
+
+function drawViewMap(cfg) {
+  if (!cfg) return;
+  $('gmaps').href = `https://www.google.com/maps/search/?api=1&query=${cfg.gate.lat},${cfg.gate.lng}`;
+  if (!hasMap()) { $('mapView').textContent = 'Map could not load (no internet?).'; return; }
+  if (!viewMap) {
+    viewMap = makeMap('mapView', [
+      ['My gate', () => { const c = loadCfg(); viewMap.flyTo([c.gate.lat, c.gate.lng], 16, { duration: 0.5 }); }],
+      ['All gates', () => fitView()],
+    ]);
+    viewTiles = setTiles(viewMap, null, 'map');
+    wireSeg('segView', (k) => { viewTiles = setTiles(viewMap, viewTiles, k); });
+  }
+  const key = gateKey(cfg);
+  if (nearGates.key === key) { setTimeout(() => viewMap.invalidateSize(), 0); return; } // same gate: just fit the box again
+  nearGates = { key, list: [] };
+  viewMap.closePopup();
+  paintViewGates(cfg);
+  viewMap.invalidateSize();
+  viewMap.setView([cfg.gate.lat, cfg.gate.lng], 15);
+  if (me.pos) { me.maps.add(viewMap); drawMe(viewMap); }
+  updateDistance();
+  $('mapNote').textContent = 'Tap any gate for its status.';
+  fetch(`/api/setup?lat=${cfg.gate.lat}&lng=${cfg.gate.lng}`).then((r) => r.json()).then((j) => {
+    if (nearGates.key !== key || !j.crossings) return;
+    nearGates.list = j.crossings.filter((c) => !sameGate(c, cfg));
+    paintViewGates(cfg);
+    viewMap.invalidateSize();
+    fitView(); // start with every nearby gate in view
+    $('mapNote').textContent = `${nearGates.list.length + 1} gates here. Tap any one for its status.`;
+  }).catch(() => { $('mapNote').textContent = 'Could not load the other gates nearby.'; });
+}
+function fitView() {
+  const cfg = loadCfg();
+  const pts = [[cfg.gate.lat, cfg.gate.lng], ...nearGates.list.slice(0, 6).map((c) => [c.lat, c.lng])];
+  viewMap.fitBounds(L.latLngBounds(pts).pad(0.25), { maxZoom: 16 });
+}
+function paintViewGates(cfg) {
+  if (viewLayer) viewMap.removeLayer(viewLayer);
+  viewLayer = L.layerGroup().addTo(viewMap);
+  for (const s of [cfg.s1, cfg.s2]) L.marker([s.lat, s.lng], { icon: stnIcon(s.code), interactive: false }).addTo(viewLayer);
+  nearGates.list.forEach((c, i) => {
+    L.marker([c.lat, c.lng], { icon: pinIcon(i + 2, false) })
+      .bindTooltip(roadLabel(c), { direction: 'top', offset: [0, -34] })
+      .on('click', () => {
+        const next = cfgForCrossing(c);
+        gatePopup(viewMap, c, roadLabel(c), next, { label: 'Make this my gate', run: () => watchGate(next) });
+      }).addTo(viewLayer);
+  });
+  L.marker([cfg.gate.lat, cfg.gate.lng], { icon: pinIcon('★', true), zIndexOffset: 1000 })
+    .bindTooltip('Your gate · ' + cfg.gate.label, { direction: 'top', offset: [0, -42] })
+    .on('click', () => gatePopup(viewMap, { lat: cfg.gate.lat, lng: cfg.gate.lng }, 'Your gate · ' + cfg.gate.label, cfg, null))
+    .addTo(viewLayer);
+}
+
+// ---------- alerts ----------
+const alertsOn = () => localStorage.getItem(ALERT_KEY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+function paintBell() {
+  $('btnBell').classList.toggle('on', alertsOn());
+  $('btnBell').title = alertsOn() ? 'Alerts are on (tap to turn off)' : 'Alert me when the gate changes';
+  $('btnBell').setAttribute('aria-pressed', alertsOn());
+}
+// An installed app on Android can only show alerts through its offline worker.
+async function pushNote(title, body) {
+  const opts = { body, tag: 'gatewatch', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' };
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg && reg.showNotification) return await reg.showNotification(title, opts);
+    new Notification(title, opts);
+  } catch {}
+}
+$('btnBell').onclick = async () => {
+  if (alertsOn()) { localStorage.setItem(ALERT_KEY, '0'); return paintBell(); }
+  if (typeof Notification === 'undefined') return notice('This browser cannot show alerts.');
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm !== 'granted') return notice('Alerts are blocked. Allow notifications for this app to use them.');
+  localStorage.setItem(ALERT_KEY, '1');
+  paintBell();
+  pushNote('Gate Watch alerts are on', 'You will be told when the gate is about to close and when it reopens, while the app is open.');
+};
+function notify(state, big, why) {
+  if (!alertsOn()) return;
+  pushNote({ soon: 'Gate closing soon', closed: 'Gate likely closed', open: 'Gate likely open again' }[state], `${big}. ${why}`);
+}
+
+// ---------- running ----------
+$('btnRefresh').onclick = refresh;
+setInterval(paint, 5000);                                                              // countdowns tick on their own
+setInterval(() => { if (!document.hidden && !$('view').hidden) refresh(); }, 60000);   // fresh data every minute
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt > 45000) refresh(); });
+addEventListener('online', () => { if (!$('view').hidden) refresh(); });
+addEventListener('offline', () => { if (!$('view').hidden && last) notice(`You are offline. Showing the answer from ${fmtTime(last.now)}.`); });
+addEventListener('resize', () => { if (pickMap) pickMap.invalidateSize(); if (viewMap && mapVisible()) viewMap.invalidateSize(); });
+
+// ---------- installable app ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+let installEvent = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; $('btnInstall').hidden = false; });
+addEventListener('appinstalled', () => { $('btnInstall').hidden = true; });
+$('btnInstall').onclick = async () => { if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice; installEvent = null; $('btnInstall').hidden = true; };
+
+route();
+</script>
+</body>
+</html>

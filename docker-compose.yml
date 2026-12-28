@@ -1,0 +1,23 @@
+# Run with:  docker compose up -d --build
+# The app listens on this machine only (127.0.0.1:5178); put Caddy or nginx
+# in front for HTTPS (see deploy/Caddyfile.example).
+services:
+  gatewatch:
+    build: .
+    image: gatewatch:latest
+    container_name: gatewatch
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5178:5178"
+    environment:
+      DATA_SOURCE: ${DATA_SOURCE:-ntes}
+      RAILRADAR_API_KEY: ${RAILRADAR_API_KEY:-}
+    volumes:
+      - gatewatch-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
+volumes:
+  gatewatch-data:

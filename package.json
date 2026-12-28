@@ -1,0 +1,12 @@
+{
+  "name": "gatewatch",
+  "version": "1.0.0",
+  "description": "Is the railway gate open? Live answer for Indian level crossings, worked out from trains near the gate.",
+  "private": true,
+  "main": "server.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "check": "node --check server.js && node --check engine.js && node --check ntes.js && node --check ntespasses.js && node --check osm.js && node --check railradar.js && node --check public/sw.js"
+  }
+}

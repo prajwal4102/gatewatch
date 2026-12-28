@@ -1,0 +1,53 @@
+name: Deploy
+
+# Copies the code to the server over SSH and restarts the service.
+# It stays off until you set it up (see README, "Automatic deploys"):
+#   repository variable  DEPLOY_ENABLED = true
+#   repository secrets   DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy the code and restart
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes $DEPLOY_USER@$DEPLOY_HOST"
+          git archive --format=tar HEAD | $SSH 'mkdir -p /opt/gatewatch && tar xf - -C /opt/gatewatch'
+          $SSH 'set -e
+            install -m 644 /opt/gatewatch/deploy/gatewatch.service /etc/systemd/system/gatewatch.service
+            systemctl daemon-reload
+            systemctl enable gatewatch
+            systemctl restart gatewatch
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              if curl -fsS http://127.0.0.1:5178/health; then echo; exit 0; fi
+              sleep 1
+            done
+            journalctl -u gatewatch -n 30 --no-pager
+            exit 1'

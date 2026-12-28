@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: npm run check
+      - name: Start the server in demo mode and call it
+        env:
+          DATA_SOURCE: demo
+        run: |
+          node server.js &
+          sleep 2
+          curl -fsS http://127.0.0.1:5178/health
+          curl -fsS http://127.0.0.1:5178/ | grep -q "Gate Watch"
+          curl -fsS http://127.0.0.1:5178/manifest.webmanifest | grep -q '"name"'
+      - name: Build the container image
+        run: docker build -t gatewatch:ci .

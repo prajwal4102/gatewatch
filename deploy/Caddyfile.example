@@ -1,0 +1,8 @@
+# Add this block to /etc/caddy/Caddyfile, then:  systemctl reload caddy
+# Caddy gets the HTTPS certificate by itself once the domain's DNS A record
+# points to the server. HTTPS is required for installing the app on a phone,
+# for "use my location", and for alerts.
+gate.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:5178
+}

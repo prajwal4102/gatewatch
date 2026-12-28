@@ -1,0 +1,9 @@
+# secrets and local settings
+.env
+# learned routes and timetables (rebuilt automatically)
+cache/
+node_modules/
+*.log
+.DS_Store
+# editor/assistant settings
+.claude/

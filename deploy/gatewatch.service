@@ -1,0 +1,25 @@
+# systemd unit for running Gate Watch straight on a server (no Docker).
+# Install:  cp deploy/gatewatch.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now gatewatch
+[Unit]
+Description=Gate Watch (railway gate status)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/gatewatch
+ExecStart=/usr/bin/env node --env-file-if-exists=/opt/gatewatch/.env server.js
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=5178 CACHE_DIR=/var/lib/gatewatch
+Restart=always
+RestartSec=3
+
+# Runs as its own throwaway user that can only write to /var/lib/gatewatch.
+DynamicUser=yes
+StateDirectory=gatewatch
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
