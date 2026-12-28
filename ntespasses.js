@@ -227,9 +227,12 @@ function applyRunning(p, meta, run, line, now, track, speeds) {
     const soonest = now + travelMs + 3.5 * MIN;
     const scheduledStop = meta.stops.some((x) => x.code === run.code);
     // A booked halt right next to the gate is short, and the gate is normally kept shut
-    // through it: count the train as arriving, not as "waiting". Only when it has overstayed
-    // (8 minutes) is it treated like any other train held at a station.
-    if (scheduledStop && d <= 3 && run.atMs && now - run.atMs < 8 * MIN) {
+    // through it: count the train as arriving, not as "waiting". Once it has overstayed the
+    // booked halt by 3 minutes it is being held, and is treated like any other held train.
+    const stopHere = meta.stops.find((x) => x.code === run.code);
+    const haltMin = stopHere && stopHere.arr != null && stopHere.dep != null ? Math.max(1, stopHere.dep - stopHere.arr) : 1;
+    if (run.atMs) p.waitSince = run.atMs;
+    if (scheduledStop && d <= 3 && run.atMs && now - run.atMs < (haltMin + 3) * MIN) {
       p.etaMs = now + travelMs;
       p.held = true;
       p.atStop = true;
@@ -402,7 +405,10 @@ async function getPasses(cfg, now) {
   let passes = [];
   const recOf = new Map();
   for (const [key, r] of remembered) {
-    if (r.pass.etaMs < now - 30 * MIN) {
+    // A train known to be standing somewhere on its way here is kept (and kept under watch)
+    // however late it gets; otherwise its eventual departure would go unnoticed.
+    const standing = r.fix && r.fix.kind === 'held' && now - r.fix.at < 5 * MIN && r.pass.etaMs > now - 180 * MIN;
+    if (r.pass.etaMs < now - 30 * MIN && !standing) {
       remembered.delete(key);
       continue;
     }
@@ -415,9 +421,10 @@ async function getPasses(cfg, now) {
   }
 
   // 4. For the trains nearest the gate, check where they really are.
+  const isStanding = (r) => !!(r && r.fix && r.fix.kind === 'held' && now - r.fix.at < 5 * MIN);
   const due = passes
-    .filter((p) => p.startDate && p.etaMs > now - 10 * MIN && p.etaMs < now + 25 * MIN)
-    .sort((a, b) => Math.abs(a.etaMs - now) - Math.abs(b.etaMs - now))
+    .filter((p) => p.startDate && ((p.etaMs > now - 10 * MIN && p.etaMs < now + 25 * MIN) || isStanding(recOf.get(p))))
+    .sort((a, b) => (isStanding(recOf.get(a)) ? 0 : Math.abs(a.etaMs - now)) - (isStanding(recOf.get(b)) ? 0 : Math.abs(b.etaMs - now)))
     .slice(0, MAX_RUNNING);
   // What was last learned about a train is kept and reused whenever a fresh check is not
   // made (or fails), so a train never slips back from "confirmed" to the rougher forecast.
@@ -468,7 +475,10 @@ async function getPasses(cfg, now) {
     }
     if (!r.closedAt) continue;
     const slipped = p.etaMs - r.closedEta;
-    if (now - r.closedAt < 10 * MIN && (p.held || slipped < 6 * MIN)) {
+    // A train found standing keeps "closed" only briefly (3 minutes): after that nobody knows
+    // when it will move, and the gate is most likely open again until it does.
+    const keep = p.held ? now - r.closedAt < 3 * MIN : now - r.closedAt < 10 * MIN && slipped < 6 * MIN;
+    if (keep) {
       p.etaMs = now + leadMs - 20000;       // still inside the closed window
       p.stuck = true;
       delete p.waitKm;

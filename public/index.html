@@ -431,7 +431,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 12</p>
+      <p class="foot" id="ver">Gate Watch · version 13</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -1029,7 +1029,9 @@ function describe(v, now) {
     };
   }
   if (v.state === 'soon' && t.waitKm != null) {
-    return { label: 'Closing soon', big: 'Can close any moment', why: `${tName} is waiting ${t.waitKm} km away${t.note ? ' · ' + t.note : ''}` };
+    const mins = t.waitSince ? Math.max(1, Math.round((now - t.waitSince) / MIN)) : 0;
+    const where = (t.note || '').replace(/^At /, '').replace(/ since .*$/, '');
+    return { label: 'Train held nearby', big: 'Can close any moment', why: `${tName} has been standing${where ? ' at ' + where : ''}${mins ? ' for ' + dur(mins) : ''}, ${t.waitKm} km away. The gate is probably open until it moves.` };
   }
   if (v.state === 'soon') {
     return { label: 'Closing soon', big: `Closes in ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}`, why: `Train at ${fmtTime(t.etaMs)} · ${tName}${t.note ? ' · ' + t.note : ''}` };
