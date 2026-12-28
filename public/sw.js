@@ -1,6 +1,6 @@
 // Gate Watch offline worker: keeps the app's own files so it opens instantly
 // and without a connection. Train data (/api) is never cached here.
-const CACHE = 'gatewatch-v20';
+const CACHE = 'gatewatch-v21';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-96.png'];
 const LIBS = ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 

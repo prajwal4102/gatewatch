@@ -110,6 +110,18 @@ fitLayout();
   #alMore[aria-disabled="true"] { opacity: .4; pointer-events: none; }
   #alMsg { min-height: 1.4em; color: var(--ink); font-weight: 600; }
   #alMsg.bad { color: var(--closed); }
+  /* sheets slide up; the menu is a drawer that slides in from the right */
+  @keyframes scrimIn { from { background: rgba(8, 14, 34, 0); } }
+  @keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } }
+  @keyframes drawerIn { from { transform: translateX(100%); } }
+  .sheetwrap { animation: scrimIn .22s ease-out; }
+  .sheetwrap .sheet { animation: sheetUp .24s cubic-bezier(.2, .8, .2, 1); }
+  .sheetwrap.drawer, html.wide .sheetwrap.drawer { justify-content: flex-end; align-items: stretch; }
+  .sheetwrap.drawer .sheet, html.wide .sheetwrap.drawer .sheet { width: min(88%, 400px); max-width: none; max-height: none; height: 100%; box-sizing: border-box; border-radius: 24px 0 0 24px; padding-top: calc(22px + env(safe-area-inset-top, 0px)); box-shadow: -10px 0 40px rgba(0,0,0,.28); animation: drawerIn .28s cubic-bezier(.2, .8, .2, 1); transition: transform .22s ease-in; }
+  .sheetwrap.drawer { transition: background .22s ease-in; }
+  .sheetwrap.drawer.closing { background: rgba(8, 14, 34, 0); }
+  .sheetwrap.drawer.closing .sheet { transform: translateX(100%); }
+  @media (prefers-reduced-motion: reduce) { .sheetwrap, .sheetwrap .sheet { animation: none !important; transition: none !important; } }
   .mrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 62px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font-weight: 620; font-size: 16.5px; text-align: left; }
   .mrow[hidden] { display: none; }
   .mrow small { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
@@ -329,7 +341,7 @@ fitLayout();
   </button>
 </div></header>
 <div class="notice" id="notice" role="status" hidden></div>
-<div class="sheetwrap" id="menuSheet" hidden>
+<div class="sheetwrap drawer" id="menuSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
     <h2 id="menuTitle">Menu</h2>
     <button class="mrow" id="mFavs"><span>Favourite gates<small>choose your main gate</small></span><b>›</b></button>
@@ -342,7 +354,7 @@ fitLayout();
     <button class="mrow" id="mIssue"><span>Report an issue<small>something is wrong or broken</small></span><b>›</b></button>
     <button class="mrow" id="mIdea"><span>Suggest a feature<small>an idea to make the app better</small></span><b>›</b></button>
     <button class="mrow" id="mInstall"><span>Install the app<small>put it on your home screen</small></span><b>›</b></button>
-    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 20</p>
+    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 21</p>
     <button class="btn" id="menuDone" style="width:100%">Close</button>
   </div>
 </div>
@@ -992,7 +1004,14 @@ function setTiming(field, d) {
   paintTiming();
   refresh(); refreshAlerts();
 }
+function closeMenu() {
+  const w = $('menuSheet');
+  if (w.hidden || w.classList.contains('closing')) return;
+  w.classList.add('closing');
+  setTimeout(() => { w.hidden = true; w.classList.remove('closing'); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 230);
+}
 function openMenu() {
+  $('menuSheet').classList.remove('closing');
   paintTiming();
   const has = !!loadCfg();
   for (const id of ['mAccuracy', 'mAlerts']) $(id).hidden = !has;
@@ -1002,7 +1021,7 @@ function openMenu() {
 }
 const STATE_WORD = { open: 'said open', soon: 'said closing soon', closed: 'said closed' };
 async function openAccuracy() {
-  $('menuSheet').hidden = true;
+  closeMenu();
   const cfg = loadCfg();
   $('accGate').textContent = cfg.gate.label || 'Your gate';
   $('accBig').textContent = '…'; $('accSub').textContent = '';
@@ -1063,7 +1082,7 @@ function paintFavSheet() {
 let noteKind = 'issue';
 function openNote(kind) {
   noteKind = kind;
-  $('menuSheet').hidden = true;
+  closeMenu();
   $('noteTitle').textContent = kind === 'issue' ? 'Report an issue' : 'Suggest a feature';
   $('noteIntro').textContent = kind === 'issue' ? 'Tell us what went wrong, and at which gate and time if you can.' : 'Tell us what would make the app better for you.';
   $('noteText').value = ''; $('noteMsg').textContent = ''; $('noteSend').disabled = false;
@@ -1617,12 +1636,16 @@ setInterval(paint, 5000);                                                       
 setInterval(() => { if (!document.hidden && !$('view').hidden && Date.now() - lastAt >= (last && last.fast ? 20000 : 58000)) refresh(); if (!$('view').hidden) refreshFavs(); }, 10000);
 $('btnAddGate').onclick = () => { location.hash = '#setup'; };
 $('btnMenu').onclick = openMenu;
-$('menuDone').onclick = () => { $('menuSheet').hidden = true; };
+$('menuDone').onclick = closeMenu;
+{ let x0 = null; const sh = $('menuSheet');   // swipe right to close
+  sh.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  sh.addEventListener('touchend', (e) => { if (x0 != null && e.changedTouches[0].clientX - x0 > 70) closeMenu(); x0 = null; }, { passive: true }); }
 $('accDone').onclick = () => { $('accSheet').hidden = true; };
-for (const id of ['menuSheet', 'accSheet']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).hidden = true; });
+$('menuSheet').addEventListener('click', (e) => { if (e.target === $('menuSheet')) closeMenu(); });
+$('accSheet').addEventListener('click', (e) => { if (e.target === $('accSheet')) $('accSheet').hidden = true; });
 $('mAccuracy').onclick = openAccuracy;
-$('mAlerts').onclick = () => { $('menuSheet').hidden = true; $('btnBell').click(); };
-$('mFavs').onclick = () => { $('menuSheet').hidden = true; paintFavSheet(); $('favSheet').hidden = false; };
+$('mAlerts').onclick = () => { closeMenu(); $('btnBell').click(); };
+$('mFavs').onclick = () => { closeMenu(); paintFavSheet(); $('favSheet').hidden = false; };
 $('favDone').onclick = () => { $('favSheet').hidden = true; };
 $('favAdd').onclick = () => { $('favSheet').hidden = true; $('btnSetup').click(); };
 $('mIssue').onclick = () => openNote('issue');
@@ -1634,7 +1657,7 @@ $('langSeg').querySelectorAll('button').forEach((b) => {
   b.classList.toggle('on', b.dataset.lang === LANG);
   b.onclick = () => { if (b.dataset.lang !== LANG) { localStorage.setItem('gatewatch.lang', b.dataset.lang); location.reload(); } };
 });
-$('mInstall').onclick = () => { $('menuSheet').hidden = true; localStorage.removeItem(INSTALL_KEY); paintInstall(); scrollTo(0, 0); };
+$('mInstall').onclick = () => { closeMenu(); localStorage.removeItem(INSTALL_KEY); paintInstall(); scrollTo(0, 0); };
 $('leadDown').onclick = () => setTiming('lead', -1); $('leadUp').onclick = () => setTiming('lead', 1);
 $('clearDown').onclick = () => setTiming('clear', -1); $('clearUp').onclick = () => setTiming('clear', 1);
 $('fbYes').onclick = () => sendFeedback(true, null);
