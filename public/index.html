@@ -338,6 +338,7 @@
 
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
+      <p class="foot" id="ver">Gate Watch · version 3</p>
       <p class="foot"><button class="linkbtn" id="btnInstall" hidden style="width:auto;padding:10px 18px;margin-top:0">Install Gate Watch as an app</button></p>
     </div>
 
@@ -1092,7 +1093,12 @@ addEventListener('offline', () => { if (!$('view').hidden && last) notice(`You a
 addEventListener('resize', () => { if (pickMap) pickMap.invalidateSize(); if (viewMap && mapVisible()) viewMap.invalidateSize(); });
 
 // ---------- installable app ----------
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').then((reg) => reg.update()).catch(() => {});
+  // when a newer version of the app takes over, show it straight away
+  let hadWorker = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadWorker) location.reload(); hadWorker = true; });
+}
 let installEvent = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; $('btnInstall').hidden = false; });
 addEventListener('appinstalled', () => { $('btnInstall').hidden = true; });
