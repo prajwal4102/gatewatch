@@ -191,6 +191,9 @@ function judge(passes, now, opts) {
   const w = wins[0];
   if (!w) return { state: 'open', win: null };
   if (now >= w.from) return { state: 'closed', win: w };
+  // A train that has not left its station (standing further away, or not started) gives no
+  // countdown: the gate is open for now, and the countdown begins when it leaves.
+  if (w.from - now <= 10 * MIN && w.trains[0].held && w.trains[0].waitKm == null) return { state: 'open', win: w, pending: true };
   if (w.from - now <= 10 * MIN) return { state: 'soon', win: w };
   return { state: 'open', win: w };
 }
@@ -205,6 +208,7 @@ function wording(v, now, label, kind) {
   if (v.state === 'soon') return { title: `${at}gate closing soon`, body: `Closes in about ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}. Train at ${clock(t.etaMs)} · ${name}` };
   if (v.state === 'closed' && (t.held || t.stuck)) return { title: `${at}gate likely closed`, body: `${name} is waiting nearby.` };
   if (v.state === 'closed') return { title: `${at}gate likely closed`, body: `Should open about ${clock(v.win.to)}. ${v.win.trains.length > 1 ? v.win.trains.length + ' trains back to back' : name}` };
+  if (v.pending) return { title: `${at}gate likely open again`, body: `Open for now. ${name} has not left its station yet.` };
   return { title: `${at}gate likely open again`, body: v.win ? `Clear for about ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}. Next train at ${clock(t.etaMs)} · ${name}` : 'No trains due for now.' };
 }
 // Which change deserves an alert. A wobble from "closed" back to "closing soon" (a train's

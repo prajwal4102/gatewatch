@@ -431,7 +431,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 16</p>
+      <p class="foot" id="ver">Gate Watch · version 17</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -1012,6 +1012,9 @@ function judge(passes, now, opts) {
   const w = wins[0];
   if (!w) return { state: 'open', win: null };
   if (now >= w.from) return { state: 'closed', win: w };
+  // A train that has not left its station (standing further away, or not started) gives no
+  // countdown: the gate is open for now, and the countdown begins when it leaves.
+  if (w.from - now <= 10 * MIN && w.trains[0].held && w.trains[0].waitKm == null) return { state: 'open', win: w, pending: true };
   if (w.from - now <= 10 * MIN) return { state: 'soon', win: w };
   return { state: 'open', win: w };
 }
@@ -1021,6 +1024,9 @@ const BLIND = { label: 'No live data', big: 'Cannot tell', why: 'The railway has
 function describe(v, now) {
   const t = v.win && v.win.trains[0];
   const tName = t ? `${t.number} ${t.name}` : '';
+  if (v.state === 'open' && v.pending) {
+    return { label: 'Gate likely open', big: 'Open for now', why: `${tName} has not left yet${t.note ? ' (' + t.note + ')' : ''}. About ${dur(Math.max(1, Math.round((t.etaMs - now) / MIN)))} to the gate once it leaves.` };
+  }
   if (v.state === 'open') {
     return {
       label: 'Gate likely open',
