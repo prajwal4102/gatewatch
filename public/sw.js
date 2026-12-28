@@ -1,6 +1,6 @@
 // Gate Watch offline worker: keeps the app's own files so it opens instantly
 // and without a connection. Train data (/api) is never cached here.
-const CACHE = 'gatewatch-v6';
+const CACHE = 'gatewatch-v7';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 const LIBS = ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 
@@ -35,6 +35,16 @@ self.addEventListener('fetch', (e) => {
       return (await caches.match(e.request, { ignoreSearch: true })) || (await caches.match('/')) || Response.error();
     }
   })());
+});
+// An alert sent by the server while the app is closed.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch {}
+  e.waitUntil(self.registration.showNotification(m.title || 'Gate Watch', {
+    body: m.body || '', tag: m.tag || 'gatewatch', renotify: true,
+    icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+    vibrate: m.state === 'open' ? [200, 100, 200] : [300],
+  }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

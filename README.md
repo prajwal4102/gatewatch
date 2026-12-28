@@ -90,3 +90,7 @@ Point a DNS A record (for example `gate.example.com`) at the server, add the blo
 ## Credits
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Maps drawn with [Leaflet](https://leafletjs.com). Satellite imagery © Esri.
+
+## Background alerts
+
+Tap the bell in the app to get a message on your phone when the gate is about to close, closes, or opens again, even with the app closed. The server watches each subscribed gate once a minute and sends the alert by Web Push (`push.js`, no outside packages). Its signing key and the list of subscribed phones are kept in `CACHE_DIR` (`push-keys.json`, `push-subs.json`); keep that folder when moving servers or every phone has to turn alerts on again. Alerts need the site to be served over https.

@@ -7,6 +7,7 @@ const path = require('path');
 const { findCrossings, distM } = require('./osm');
 const rr = require('./railradar');
 const { getPasses } = require('./ntespasses');
+const push = require('./push');
 const { MIN, istDate, addDays, passesFromBetween, applyLive, evaluate } = require('./engine');
 
 const PORT = Number(process.env.PORT) || 5178;
@@ -144,6 +145,11 @@ const server = http.createServer(async (req, res) => {
       const list = await r.json();
       return send(res, 200, { places: list.map((p) => ({ name: p.display_name, lat: +p.lat, lng: +p.lon })) });
     }
+    // background alerts
+    if (req.method === 'GET' && url.pathname === '/api/push/key') return send(res, 200, { key: push.publicKey() });
+    if (req.method === 'POST' && url.pathname === '/api/push/subscribe') return send(res, 200, push.subscribe(await readJson(req), req.headers.origin || ''));
+    if (req.method === 'POST' && url.pathname === '/api/push/unsubscribe') return send(res, 200, push.unsubscribe(await readJson(req)));
+    if (req.method === 'POST' && url.pathname === '/api/push/test') return send(res, 200, await push.test(await readJson(req)));
     if (req.method === 'POST' && url.pathname === '/api/status') {
       return send(res, 200, await status(await readJson(req)));
     }
@@ -152,6 +158,8 @@ const server = http.createServer(async (req, res) => {
     send(res, e.status && e.status < 500 ? e.status : 502, { error: e.message });
   }
 });
+
+push.start(status);
 
 server.listen(PORT, HOST, () => {
   console.log(`Gate Watch on http://${HOST}:${PORT}  (${SOURCE === 'ntes' ? 'NTES live boards' : rr.isDemo() ? 'DEMO data: no API key set' : 'RailRadar live data'})`);

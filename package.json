@@ -7,6 +7,6 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "check": "node --check server.js && node --check engine.js && node --check ntes.js && node --check ntespasses.js && node --check osm.js && node --check railradar.js && node --check public/sw.js"
+    "check": "node --check server.js && node --check push.js && node --check engine.js && node --check ntes.js && node --check ntespasses.js && node --check osm.js && node --check railradar.js && node --check public/sw.js"
   }
 }

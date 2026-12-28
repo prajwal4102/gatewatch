@@ -94,6 +94,22 @@ fitLayout();
   .install.help .btn { display: none; }
   .install.help .sub { color: var(--ink); font-size: 15.5px; }
   html, body { overflow-x: clip; }
+  .sheetwrap { position: fixed; inset: 0; z-index: 3000; background: rgba(8, 14, 34, .55); display: flex; align-items: flex-end; justify-content: center; }
+  .sheetwrap[hidden] { display: none; }
+  .sheet { background: var(--card); color: var(--ink); width: 100%; max-width: 520px; max-height: 92%; overflow: auto; border-radius: 26px 26px 0 0; padding: 22px 20px calc(20px + var(--sab)); box-shadow: 0 -10px 40px rgba(0,0,0,.25); }
+  html.wide .sheetwrap { align-items: center; } html.wide .sheet { border-radius: 26px; }
+  .sheet h2 { margin: 0 0 4px; font-size: 21px; }
+  .sheet > .sub { margin: 0 0 12px; }
+  .tog { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; padding: 8px 0; border-top: 1px solid var(--line); font-weight: 620; font-size: 16.5px; }
+  .tog.main { border-top: 0; font-size: 18px; font-weight: 720; }
+  .tog small { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
+  .tog input { appearance: none; -webkit-appearance: none; flex: none; width: 56px; height: 32px; border-radius: 16px; background: var(--line); position: relative; transition: background .15s; cursor: pointer; }
+  .tog input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+  .tog input:checked { background: var(--accent); }
+  .tog input:checked::after { transform: translateX(24px); }
+  #alMore[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+  #alMsg { min-height: 1.4em; color: var(--ink); font-weight: 600; }
+  #alMsg.bad { color: var(--closed); }
   .sizer { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 18px 0 4px; color: var(--muted); font-size: 15px; }
   .sizer button { min-width: 56px; height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 700; font-size: 17px; }
   .sizer button:disabled { opacity: .35; }
@@ -275,6 +291,23 @@ fitLayout();
   </button>
 </div></header>
 <div class="notice" id="notice" role="status" hidden></div>
+<div class="sheetwrap" id="alertSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alertTitle">
+    <h2 id="alertTitle">Alerts for your gate</h2>
+    <p class="sub" id="alertIntro">Get a message on this phone when the gate changes, even with the app closed.</p>
+    <label class="tog main"><span>Send me alerts</span><input type="checkbox" id="alOn"></label>
+    <div id="alMore">
+      <label class="tog"><span>About to close<small>about 10 minutes before a train</small></span><input type="checkbox" id="alSoon" checked></label>
+      <label class="tog"><span>Gate closed</span><input type="checkbox" id="alClosed" checked></label>
+      <label class="tog"><span>Gate open again</span><input type="checkbox" id="alOpen" checked></label>
+      <label class="tog"><span>Quiet at night<small>no alerts from 10 pm to 6 am</small></span><input type="checkbox" id="alQuiet"></label>
+      <button class="linkbtn" id="alTest">Send a test alert</button>
+    </div>
+    <p class="sub" id="alMsg" role="status"></p>
+    <p class="sub">Alerts are predictions from train times, not a sensor on the gate. Goods trains are not included.</p>
+    <button class="btn" id="alDone" style="width:100%">Done</button>
+  </div>
+</div>
 
 <main>
   <div class="install" id="installCard" hidden>
@@ -381,7 +414,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 6</p>
+      <p class="foot" id="ver">Gate Watch · version 7</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -800,6 +833,7 @@ function watchGate(cfg) {
   if (location.hash === '#setup') history.replaceState(null, '', location.pathname);
   setTab('now');
   route();
+  refreshAlerts();
 }
 
 // Tapping a gate on any map shows its live status in a pop-up.
@@ -1109,13 +1143,107 @@ function paintViewGates(cfg) {
 }
 
 // ---------- alerts ----------
+// Alerts come from the server (push), so they arrive with the app closed. The phone's
+// subscription and the chosen gate are sent to the server, which watches the gate.
+const PREF_KEY = 'gatewatch.alertPrefs';
+const pushCapable = () => 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+const alertPrefs = () => { try { return Object.assign({ soon: true, closed: true, open: true, quiet: false }, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch { return { soon: true, closed: true, open: true, quiet: false }; } };
 const alertsOn = () => localStorage.getItem(ALERT_KEY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
 function paintBell() {
   $('btnBell').classList.toggle('on', alertsOn());
-  $('btnBell').title = alertsOn() ? 'Alerts are on (tap to turn off)' : 'Alert me when the gate changes';
+  $('btnBell').title = alertsOn() ? 'Alerts are on' : 'Alert me when the gate changes';
   $('btnBell').setAttribute('aria-pressed', alertsOn());
 }
-// An installed app on Android can only show alerts through its offline worker.
+function alertMsg(text, bad) { $('alMsg').textContent = text || ''; $('alMsg').classList.toggle('bad', !!bad); }
+const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function postJson(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Could not reach the server.');
+  return j;
+}
+async function currentSub() {
+  if (!pushCapable()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+// Turn alerts on (or refresh them for the current gate and choices).
+async function syncAlerts(create) {
+  const cfg = loadCfg();
+  if (!cfg) return false;
+  let sub = await currentSub();
+  if (!sub && !create) return false;
+  if (!sub) {
+    const { key } = await (await fetch('/api/push/key')).json();
+    const reg = await navigator.serviceWorker.ready;
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+  }
+  await postJson('/api/push/subscribe', { sub: sub.toJSON(), cfg, prefs: alertPrefs() });
+  return true;
+}
+async function alertsOff() {
+  localStorage.setItem(ALERT_KEY, '0');
+  paintBell();
+  try {
+    const sub = await currentSub();
+    if (sub) { await postJson('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+  } catch {}
+}
+function paintSheet() {
+  const p = alertPrefs(), on = alertsOn();
+  $('alOn').checked = on;
+  $('alSoon').checked = p.soon; $('alClosed').checked = p.closed; $('alOpen').checked = p.open; $('alQuiet').checked = p.quiet;
+  $('alMore').setAttribute('aria-disabled', String(!on));
+}
+$('btnBell').onclick = () => {
+  alertMsg('');
+  paintSheet();
+  if (!pushCapable()) {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    alertMsg(ios ? 'On iPhone, first add Gate Watch to your Home Screen (Share button → Add to Home Screen), then open it from there to turn alerts on.' : 'This browser cannot receive alerts. Try Chrome.', true);
+  }
+  $('alertSheet').hidden = false;
+};
+$('alDone').onclick = () => { $('alertSheet').hidden = true; };
+$('alertSheet').onclick = (e) => { if (e.target === $('alertSheet')) $('alertSheet').hidden = true; };
+$('alOn').onchange = async () => {
+  if (!$('alOn').checked) { await alertsOff(); paintSheet(); return alertMsg('Alerts are off.'); }
+  if (!pushCapable()) { $('alOn').checked = false; return; }
+  alertMsg('Turning alerts on…');
+  try {
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Notifications are blocked for this app. Allow them in the phone\'s settings, then try again.');
+    await syncAlerts(true);
+    localStorage.setItem(ALERT_KEY, '1');
+    alertMsg('Alerts are on for ' + (loadCfg().gate.label || 'your gate') + '.');
+  } catch (e) {
+    localStorage.setItem(ALERT_KEY, '0');
+    alertMsg(e.message || 'Could not turn alerts on.', true);
+  }
+  paintBell(); paintSheet();
+};
+for (const [id, k] of [['alSoon', 'soon'], ['alClosed', 'closed'], ['alOpen', 'open'], ['alQuiet', 'quiet']]) {
+  $(id).onchange = async () => {
+    const p = alertPrefs(); p[k] = $(id).checked;
+    localStorage.setItem(PREF_KEY, JSON.stringify(p));
+    try { await syncAlerts(false); alertMsg('Saved.'); } catch (e) { alertMsg(e.message, true); }
+  };
+}
+$('alTest').onclick = async () => {
+  alertMsg('Sending…');
+  try {
+    const sub = await currentSub();
+    if (!sub) throw new Error('Turn alerts on first.');
+    await postJson('/api/push/test', { endpoint: sub.endpoint });
+    alertMsg('Sent. It should appear within a few seconds.');
+  } catch (e) { alertMsg(e.message, true); }
+};
+// Keep the server in step: on every start, and whenever the gate changes.
+async function refreshAlerts() {
+  if (!alertsOn()) return;
+  try { if (!(await syncAlerts(false))) { localStorage.setItem(ALERT_KEY, '0'); paintBell(); } } catch {}
+}
+// With push on, the server sends the alerts; this in-app one is only the fallback.
 async function pushNote(title, body) {
   const opts = { body, tag: 'gatewatch', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' };
   try {
@@ -1124,19 +1252,12 @@ async function pushNote(title, body) {
     new Notification(title, opts);
   } catch {}
 }
-$('btnBell').onclick = async () => {
-  if (alertsOn()) { localStorage.setItem(ALERT_KEY, '0'); return paintBell(); }
-  if (typeof Notification === 'undefined') return notice('This browser cannot show alerts.');
-  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-  if (perm !== 'granted') return notice('Alerts are blocked. Allow notifications for this app to use them.');
-  localStorage.setItem(ALERT_KEY, '1');
-  paintBell();
-  pushNote('Gate Watch alerts are on', 'You will be told when the gate is about to close and when it reopens, while the app is open.');
-};
-function notify(state, big, why) {
+async function notify(state, big, why) {
   if (!alertsOn()) return;
+  if (await currentSub().catch(() => null)) return;
   pushNote({ soon: 'Gate closing soon', closed: 'Gate likely closed', open: 'Gate likely open again' }[state], `${big}. ${why}`);
 }
+refreshAlerts();
 
 // ---------- running ----------
 $('btnRefresh').onclick = refresh;
