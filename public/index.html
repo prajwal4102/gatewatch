@@ -431,7 +431,7 @@ fitLayout();
       <p class="foot" id="foot"></p>
       <p class="foot">Goods trains are not in any public feed, so the gate can be closed when this says open.</p>
       <div class="sizer"><span>Text size</span><button id="btnSmaller" aria-label="Smaller text">A−</button><button id="btnBigger" aria-label="Bigger text">A+</button></div>
-      <p class="foot" id="ver">Gate Watch · version 15</p>
+      <p class="foot" id="ver">Gate Watch · version 16</p>
     </div>
 
     <div class="pane side" data-tab="map">
@@ -1071,9 +1071,9 @@ function paint() {
   $('aBig').textContent = d.big;
   $('aWhy').textContent = d.why;
   paintFavs();
-  const gone = (last.recent || []).find((x) => now - x.atMs < 6 * MIN);
+  const gone = (last.recent || []).find((x) => now - x.atMs < 8 * MIN);
   $('aPassed').hidden = !gone;
-  if (gone) $('aPassed').textContent = `Just passed: ${gone.number} ${gone.name || ''}`.trim();
+  if (gone) $('aPassed').textContent = `Just passed: ${gone.number} ${gone.name || ''}`.trim() + (gone.note ? ' · ' + gone.note.replace(/^Already past the gate \((.*)\)$/, '$1') : '');
 
   const ageMin = Math.floor((Date.now() - lastAt) / MIN);
   $('aOld').hidden = ageMin < 3;

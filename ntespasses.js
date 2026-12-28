@@ -371,6 +371,8 @@ async function getPasses(cfg, now) {
       seenAt: s.fetchedAt,
       meta: { stops, loc },
       gone: (remembered.get(key) || {}).gone,
+      goneAt: (remembered.get(key) || {}).goneAt,
+      goneNote: (remembered.get(key) || {}).goneNote,
       track: (remembered.get(key) || {}).track,
       fix: (remembered.get(key) || {}).fix,
       closedAt: (remembered.get(key) || {}).closedAt,
@@ -479,7 +481,7 @@ async function getPasses(cfg, now) {
   passes.sort((a, b) => a.etaMs - b.etaMs);
   // Trains confirmed past the gate in the last few minutes, newest first (explains a countdown that jumps).
   const recent = [...remembered.values()]
-    .filter((r) => r.goneAt && now - r.goneAt < 6 * MIN)
+    .filter((r) => r.goneAt && now - r.goneAt < 8 * MIN)
     .sort((a, b) => b.goneAt - a.goneAt)
     .map((r) => ({ number: r.pass.number, name: r.pass.name, note: r.goneNote, atMs: r.goneAt }));
   const fast = passes.some((p) => p.etaMs - now < 8 * MIN && p.etaMs - now > -3 * MIN);
