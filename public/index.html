@@ -354,7 +354,7 @@ fitLayout();
     <button class="mrow" id="mIssue"><span>Report an issue<small>something is wrong or broken</small></span><b>›</b></button>
     <button class="mrow" id="mIdea"><span>Suggest a feature<small>an idea to make the app better</small></span><b>›</b></button>
     <button class="mrow" id="mInstall"><span>Install the app<small>put it on your home screen</small></span><b>›</b></button>
-    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 21</p>
+    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 22</p>
     <button class="btn" id="menuDone" style="width:100%">Close</button>
   </div>
 </div>
@@ -955,30 +955,59 @@ function cfgForCrossing(c) {
 }
 // ---------- is this right? ----------
 // A thumbs up or down from someone at the gate, saved with what the app was showing.
-let fbShown = null, fbQuietUntil = 0;
+let fbShown = null, fbThanks = false;
+// Remembered on the phone so a refresh does not ask again: one report per gate per answer.
+const FB_KEY = 'gatewatch.reports', FB_DEV = 'gatewatch.device';
+const fbLog = () => { try { return JSON.parse(localStorage.getItem(FB_KEY) || '{}') || {}; } catch { return {}; } };
+function fbDevice() {
+  let d = localStorage.getItem(FB_DEV);
+  if (!d || !/^[A-Za-z0-9_-]{8,64}$/.test(d)) {
+    d = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(FB_DEV, d);
+  }
+  return d;
+}
+function fbCanAsk(key, state) {
+  const r = fbLog()[key];
+  if (!r) return true;
+  const age = Date.now() - r.at;
+  if (age < 0) return true;                       // the phone's clock was changed
+  return age >= 3 * MIN && (r.state !== state || age >= 30 * MIN);
+}
+function fbRemember(key, state) {
+  const log = fbLog(), now = Date.now();
+  for (const k of Object.keys(log)) if (now - log[k].at > 24 * 60 * MIN) delete log[k];
+  log[key] = { at: now, state };
+  localStorage.setItem(FB_KEY, JSON.stringify(log));
+}
 function fbReset() {
   $('fbAsk').hidden = false; $('fbWhich').hidden = true; $('fbMsg').hidden = true;
   $('fbQ').hidden = false; $('fbQ').textContent = 'Are you at the gate? Is this right?';
   for (const id of ['fbYes', 'fbNo', 'fbOpen', 'fbClosed']) $(id).disabled = false;
 }
 function paintFeedback(state, big) {
-  const usable = !!last && !last.blind && state !== 'none';
-  $('fbCard').hidden = !usable;
-  if (!usable) return;
-  const changed = !fbShown || fbShown.state !== state;
-  fbShown = { state, big };
-  if (changed || (Date.now() > fbQuietUntil && $('fbAsk').hidden && $('fbWhich').hidden)) fbReset();   // a new answer can be judged again
+  const cfg = loadCfg(), key = cfg ? gateKey(cfg) : null;
+  const fresh = !!last && Date.now() - lastAt < 3 * MIN;          // an old answer cannot be judged
+  const usable = !!key && fresh && !last.blind && state !== 'none';
+  const changed = !fbShown || fbShown.state !== state || fbShown.key !== key;
+  if (changed || (fbThanks && fbCanAsk(key, state))) fbThanks = false;
+  if (!usable || (!fbCanAsk(key, state) && !fbThanks)) { $('fbCard').hidden = true; fbShown = usable ? { state, big, key } : null; return; }
+  $('fbCard').hidden = false;
+  fbShown = { state, big, key };
+  if (!fbThanks && (changed || ($('fbAsk').hidden && $('fbWhich').hidden))) fbReset();   // a new answer can be judged
 }
 async function sendFeedback(right, actual) {
   const cfg = loadCfg();
   if (!cfg || !fbShown) return;
   for (const id of ['fbYes', 'fbNo', 'fbOpen', 'fbClosed']) $(id).disabled = true;
   try {
-    await postJson('/api/feedback', { cfg, shown: fbShown.state, big: fbShown.big, right, actual: actual || null });
+    if (gateKey(cfg) !== fbShown.key || !fbCanAsk(fbShown.key, fbShown.state)) { $('fbCard').hidden = true; return; }
+    await postJson('/api/feedback', { cfg, shown: fbShown.state, big: fbShown.big, right, actual: actual || null, device: fbDevice() });
+    fbRemember(fbShown.key, fbShown.state);
+    fbThanks = true;
     $('fbAsk').hidden = true; $('fbWhich').hidden = true; $('fbQ').hidden = true;
     $('fbMsg').hidden = false;
     $('fbMsg').textContent = 'Thanks, saved.';
-    fbQuietUntil = Date.now() + 2 * MIN;
   } catch (e) {
     fbReset();
     $('fbMsg').hidden = false; $('fbMsg').textContent = e.message;

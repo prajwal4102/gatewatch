@@ -22,6 +22,14 @@ function send(res, status, body, type = 'application/json') {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 }
 
+// The caller's address, for rate limits only. Behind the web server the real address is the
+// last entry it added to X-Forwarded-For; anything earlier in that header can be faked.
+function clientIp(req) {
+  const direct = (req.socket && req.socket.remoteAddress) || '';
+  const local = /^(::1|127\.|::ffff:127\.)/.test(direct);
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return local && fwd.length ? fwd[fwd.length - 1] : direct;
+}
 function readJson(req) {
   return new Promise((resolve, reject) => {
     let s = '';
@@ -159,9 +167,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/push/key') return send(res, 200, { key: push.publicKey() });
     if (req.method === 'POST' && url.pathname === '/api/push/subscribe') return send(res, 200, push.subscribe(await readJson(req), req.headers.origin || ''));
     if (req.method === 'POST' && url.pathname === '/api/push/unsubscribe') return send(res, 200, push.unsubscribe(await readJson(req)));
-    if (req.method === 'POST' && url.pathname === '/api/note') return send(res, 200, feedback.note(await readJson(req)));
+    if (req.method === 'POST' && url.pathname === '/api/note') return send(res, 200, feedback.note(await readJson(req), clientIp(req)));
     if (req.method === 'POST' && url.pathname === '/api/feedback/summary') return send(res, 200, feedback.summaryFor(await readJson(req)));
-    if (req.method === 'POST' && url.pathname === '/api/feedback') return send(res, 200, await feedback.add(await readJson(req), status));
+    if (req.method === 'POST' && url.pathname === '/api/feedback') return send(res, 200, await feedback.add(await readJson(req), status, clientIp(req)));
     if (req.method === 'POST' && url.pathname === '/api/push/test') return send(res, 200, await push.test(await readJson(req)));
     if (req.method === 'POST' && url.pathname === '/api/status') {
       return send(res, 200, await status(await readJson(req)));
