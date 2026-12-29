@@ -220,6 +220,12 @@ document.addEventListener('click', function (e) {
   .answer .state { font-size: 14.5px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
   .answer .big { font-size: clamp(32px, 9.6vw, 44px); font-weight: 800; line-height: 1.08; letter-spacing: -.02em; margin-top: 8px; text-wrap: balance; }
   .answer .why { font-size: 16.5px; margin-top: 12px; text-wrap: pretty; color: var(--ink); opacity: .86; }
+  .answer .why .wtrain { font-weight: 700; font-size: 17px; }
+  .answer .facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .answer .fact { background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 12px; padding: 7px 12px; min-width: 0; }
+  .answer .fact small { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .78; }
+  .answer .fact b { display: block; font-size: 16.5px; font-weight: 750; overflow-wrap: anywhere; }
+  .answer .hint { font-size: 14.5px; margin-top: 10px; }
   .answer .old { font-size: 14px; margin-top: 6px; font-weight: 650; }
   .gateicon svg { width: clamp(72px, 21vw, 110px); height: auto; display: block; }
   .gateicon .arm { transform-origin: 28px 62px; transition: transform .7s cubic-bezier(.3,1.3,.5,1); }
@@ -384,7 +390,7 @@ document.addEventListener('click', function (e) {
     <button class="mrow" id="mIdea"><span>Suggest a feature<small>an idea to make the app better</small></span><b>›</b></button>
     <button class="mrow" id="mInstall"><span>Install the app<small>put it on your home screen</small></span><b>›</b></button>
     <p class="sub" style="margin:14px 0 0">Anonymous usage statistics are collected with Google Analytics. The app does not send your location to Google.</p>
-    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 24</p>
+    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 25</p>
     <button class="btn" id="menuDone" style="width:100%">Close</button>
   </div>
 </div>
@@ -1341,34 +1347,71 @@ function judge(passes, now, opts) {
 }
 // When the railway has no live board near a gate, the honest answer is "unknown".
 const BLIND = { label: 'No live data', big: 'Cannot tell', why: 'The railway has no live board for the stations near this gate.' };
+// The short facts about a train, taken from the railway's report ("At X since 10:05", "Left X 10:05").
+function noteFacts(t, brief) {
+  const n = t.note || '', f = [];
+  let m;
+  if ((m = n.match(/^At (.+?)(?: since (\d\d:\d\d))?$/))) { f.push(['Standing at', m[1]]); if (m[2]) f.push(['Since', m[2]]); }
+  else if ((m = n.match(/^Left (.+?)(?: (\d\d:\d\d))?$/))) { f.push(['Left', m[1]]); if (m[2] && !brief) f.push(['Left at', m[2]]); }
+  else if (n === 'Not started yet') f.push(['Status', 'Not started']);
+  else if (n) f.push(['Status', n]);
+  if (t.delayMin > 0 && brief !== 'closed') f.push(['Late', t.delayMin + ' min']);
+  return f;
+}
 // Words for a verdict: used by the big answer and by the map pop-ups.
+// `train`, `facts` and `hint` are the short form shown under the big answer; `why` is the same in one line.
 function describe(v, now) {
   const t = v.win && v.win.trains[0];
   const tName = t ? `${t.number} ${t.name}` : '';
+  const line = (facts) => [tName, ...facts.map(([k, x]) => `${k} ${x}`)].filter(Boolean).join(' · ');
   if (v.state === 'open' && v.pending) {
-    return { label: 'Gate likely open', big: 'Open for now', why: `${tName} has not left yet${t.note ? ' (' + t.note + ')' : ''}. About ${dur(Math.max(1, Math.round((t.etaMs - now) / MIN)))} to the gate once it leaves.` };
+    const facts = [...noteFacts(t), ['After it leaves', dur(Math.max(1, Math.round((t.etaMs - now) / MIN))) + ' to gate']];
+    return { label: 'Gate likely open', big: 'Open for now', train: tName, facts, hint: 'Countdown starts when the train leaves.', why: line(facts) };
   }
   if (v.state === 'open') {
-    return {
-      label: 'Gate likely open',
-      big: v.win ? `Clear for ${dur(Math.round((v.win.from - now) / MIN))}` : 'No trains due',
-      why: v.win ? `Next train at ${fmtTime(t.etaMs)} · ${tName}` : 'Nothing listed for the next few hours.',
-    };
+    if (!v.win) return { label: 'Gate likely open', big: 'No trains due', why: 'Nothing listed for the next few hours.' };
+    const facts = [['Next train', fmtTime(t.etaMs)]];
+    if (t.delayMin > 0) facts.push(['Late', t.delayMin + ' min']);
+    return { label: 'Gate likely open', big: `Clear for ${dur(Math.round((v.win.from - now) / MIN))}`, train: tName, facts, why: `Next train at ${fmtTime(t.etaMs)} · ${tName}` };
   }
   if (v.state === 'soon' && t.waitKm != null) {
     const mins = t.waitSince ? Math.max(1, Math.round((now - t.waitSince) / MIN)) : 0;
     const where = (t.note || '').replace(/^At /, '').replace(/ since .*$/, '');
-    return { label: 'Train held nearby', big: 'Can close any moment', why: `${tName} has been standing${where ? ' at ' + where : ''}${mins ? ' for ' + dur(mins) : ''}, ${t.waitKm} km away. It has not left yet; the gate shuts when it does.` };
+    const facts = [];
+    if (where) facts.push(['Standing at', where]);
+    facts.push(['Distance', t.waitKm + ' km']);
+    if (mins) facts.push(['Waiting', dur(mins)]);
+    return { label: 'Train held nearby', big: 'Can close any moment', train: tName, facts, hint: 'Gate shuts when the train leaves.', why: line(facts) };
   }
   if (v.state === 'soon') {
-    return { label: 'Closing soon', big: `Closes in ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}`, why: `Train at ${fmtTime(t.etaMs)} · ${tName}${t.note ? ' · ' + t.note : ''}` };
+    const facts = [['Arrives', fmtTime(t.etaMs)], ...noteFacts(t, 'soon')];
+    return { label: 'Closing soon', big: `Closes in ${dur(Math.max(1, Math.round((v.win.from - now) / MIN)))}`, train: tName, facts, why: `Train at ${fmtTime(t.etaMs)} · ${tName}${t.note ? ' · ' + t.note : ''}` };
   }
   if (t.held || t.stuck) {   // the train is standing close by: no honest countdown exists
-    return { label: 'Gate likely closed', big: 'Train waiting nearby', why: `${tName}${t.note ? ' · ' + t.note : ''}` };
+    return { label: 'Gate likely closed', big: 'Train waiting nearby', train: tName, facts: noteFacts(t), why: `${tName}${t.note ? ' · ' + t.note : ''}` };
   }
   const left = dur(Math.max(1, Math.round((v.win.to - now) / MIN)));
   const n = v.win.trains.length;
-  return { label: 'Gate likely closed', big: `Opens about ${fmtTime(v.win.to)}`, why: n > 1 ? `${n} trains back to back · ${left} to go` : `${tName} · ${left} to go${t.note ? ' · ' + t.note : ''}` };
+  if (n > 1) return { label: 'Gate likely closed', big: `Opens about ${fmtTime(v.win.to)}`, train: '', facts: [['Trains', n + ' back to back'], ['To go', left]], why: `${n} trains back to back · ${left} to go` };
+  return { label: 'Gate likely closed', big: `Opens about ${fmtTime(v.win.to)}`, train: tName, facts: [['To go', left], ...noteFacts(t).filter(([k]) => k !== 'Late')], why: `${tName} · ${left} to go${t.note ? ' · ' + t.note : ''}` };
+}
+// Under the big answer: the train, then its facts as short labelled boxes, never a paragraph.
+let whySig = '', whyNode = null;   // skip the redraw when nothing changed (it ticks every 5 seconds)
+function paintWhy(d) {
+  const sig = JSON.stringify([d.train, d.facts, d.hint, d.facts ? '' : d.why]);
+  const box = $('aWhy');
+  if (sig === whySig && whyNode && box.firstChild === whyNode) return;
+  whySig = sig;
+  box.textContent = '';
+  if (!d.facts) box.append(document.createTextNode(d.why));
+  else {
+    if (d.train) box.append(el('div', 'wtrain', d.train));
+    const row = el('div', 'facts');
+    for (const [k, x] of d.facts) { const f = el('div', 'fact'); f.append(el('small', null, k), el('b', null, x)); row.append(f); }
+    box.append(row);
+    if (d.hint) box.append(el('div', 'hint', d.hint));
+  }
+  whyNode = box.firstChild;
 }
 
 function trainRow(p, now) {
@@ -1396,7 +1439,7 @@ function paint() {
   $('answer').className = 'answer ' + v.state;
   $('aState').textContent = d.label;
   $('aBig').textContent = d.big;
-  $('aWhy').textContent = d.why;
+  paintWhy(d);
   paintFeedback(v.state, d.big);
   paintFavs();
   const gone = (last.recent || []).find((x) => now - x.atMs < 8 * MIN);
@@ -1867,6 +1910,10 @@ route();
     'Use my current location': ['ನನ್ನ ಈಗಿನ ಸ್ಥಳ ಬಳಸಿ', 'मेरी मौजूदा जगह इस्तेमाल करें'], 'Looking for gates…': ['ಗೇಟ್‌ಗಳನ್ನು ಹುಡುಕುತ್ತಿದೆ…', 'फाटक खोजे जा रहे हैं…'],
     'Tap a gate to see its status': ['ಸ್ಥಿತಿ ನೋಡಲು ಗೇಟ್ ಒತ್ತಿ', 'स्थिति देखने के लिए फाटक दबाएँ'], 'Watch this gate': ['ಈ ಗೇಟ್ ಗಮನಿಸಿ', 'इस फाटक पर नज़र रखें'], 'Add to my gates': ['ನನ್ನ ಗೇಟ್‌ಗಳಿಗೆ ಸೇರಿಸಿ', 'मेरे फाटकों में जोड़ें'],
     'Gate likely open': ['ಗೇಟ್ ತೆರೆದಿರಬಹುದು', 'फाटक शायद खुला है'], 'Gate likely closed': ['ಗೇಟ್ ಮುಚ್ಚಿರಬಹುದು', 'फाटक शायद बंद है'],
+    'Standing at': ['ನಿಂತಿರುವ ಸ್ಥಳ', 'यहाँ खड़ी है'], 'Distance': ['ದೂರ', 'दूरी'], 'Waiting': ['ಕಾಯುತ್ತಿದೆ', 'रुकी हुई'], 'Since': ['ಯಾವಾಗಿನಿಂದ', 'कब से'],
+    'Left': ['ಹೊರಟಿದೆ', 'रवाना'], 'Left at': ['ಹೊರಟ ಸಮಯ', 'रवाना समय'], 'Arrives': ['ಬರುವ ಸಮಯ', 'आने का समय'], 'Late': ['ತಡ', 'देरी'], 'To go': ['ಇನ್ನೂ ಬಾಕಿ', 'बाकी'], 'Next train': ['ಮುಂದಿನ ರೈಲು', 'अगली ट्रेन'],
+    'After it leaves': ['ಹೊರಟ ನಂತರ', 'चलने के बाद'], 'Trains': ['ರೈಲುಗಳು', 'ट्रेनें'], 'Status': ['ಸ್ಥಿತಿ', 'स्थिति'], 'Not started': ['ಇನ್ನೂ ಹೊರಟಿಲ್ಲ', 'अभी नहीं चली'],
+    'Gate shuts when the train leaves.': ['ರೈಲು ಹೊರಟಾಗ ಗೇಟ್ ಮುಚ್ಚುತ್ತದೆ.', 'ट्रेन चलते ही गेट बंद होगा।'], 'Countdown starts when the train leaves.': ['ರೈಲು ಹೊರಟಾಗ ಎಣಿಕೆ ಶುರುವಾಗುತ್ತದೆ.', 'ट्रेन चलने पर गिनती शुरू होगी।'],
     'Closing soon': ['ಶೀಘ್ರದಲ್ಲೇ ಮುಚ್ಚುತ್ತದೆ', 'जल्द बंद होगा'], 'Train held nearby': ['ರೈಲು ಹತ್ತಿರದಲ್ಲಿ ನಿಂತಿದೆ', 'ट्रेन पास में रुकी है'],
     'No live data': ['ಲೈವ್ ಮಾಹಿತಿ ಇಲ್ಲ', 'लाइव जानकारी नहीं'], 'Checking': ['ಪರಿಶೀಲಿಸುತ್ತಿದೆ', 'जाँच हो रही है'], 'Checking…': ['ಪರಿಶೀಲಿಸುತ್ತಿದೆ…', 'जाँच हो रही है…'],
     'No trains due': ['ಸದ್ಯ ರೈಲುಗಳಿಲ್ಲ', 'अभी कोई ट्रेन नहीं'], 'Open for now': ['ಸದ್ಯಕ್ಕೆ ತೆರೆದಿದೆ', 'फिलहाल खुला है'],
