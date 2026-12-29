@@ -135,6 +135,10 @@ document.addEventListener('click', function (e) {
   #alMore[aria-disabled="true"] { opacity: .4; pointer-events: none; }
   #alMsg { min-height: 1.4em; color: var(--ink); font-weight: 600; }
   #alMsg.bad { color: var(--closed); }
+  #alHelp { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line, rgba(128,128,128,.35)); border-radius: 12px; }
+  #alHelp b { display: block; margin-bottom: 6px; }
+  #alHelp ol { margin: 0; padding-left: 1.3em; }
+  #alHelp li { margin: 6px 0; line-height: 1.4; }
   /* sheets slide up; the menu is a drawer that slides in from the right */
   @keyframes scrimIn { from { background: rgba(8, 14, 34, 0); } }
   @keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } }
@@ -380,7 +384,7 @@ document.addEventListener('click', function (e) {
     <button class="mrow" id="mIdea"><span>Suggest a feature<small>an idea to make the app better</small></span><b>›</b></button>
     <button class="mrow" id="mInstall"><span>Install the app<small>put it on your home screen</small></span><b>›</b></button>
     <p class="sub" style="margin:14px 0 0">Anonymous usage statistics are collected with Google Analytics. The app does not send your location to Google.</p>
-    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 23</p>
+    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 24</p>
     <button class="btn" id="menuDone" style="width:100%">Close</button>
   </div>
 </div>
@@ -420,6 +424,8 @@ document.addEventListener('click', function (e) {
     <h2 id="alertTitle">Alerts for your gates</h2>
     <p class="sub" id="alertIntro">Get a message on this phone when any of your saved gates changes, even with the app closed.</p>
     <label class="tog main"><span>Send me alerts</span><input type="checkbox" id="alOn"></label>
+    <p class="sub" id="alMsg" role="status"></p>
+    <div id="alHelp" hidden><b id="alHelpT"></b><ol id="alHelpL"></ol></div>
     <div id="alMore">
       <label class="tog"><span>About to close<small>about 10 minutes before a train</small></span><input type="checkbox" id="alSoon" checked></label>
       <label class="tog"><span>Gate closed</span><input type="checkbox" id="alClosed" checked></label>
@@ -427,7 +433,6 @@ document.addEventListener('click', function (e) {
       <label class="tog"><span>Quiet at night<small>no alerts from 10 pm to 6 am</small></span><input type="checkbox" id="alQuiet"></label>
       <button class="linkbtn" id="alTest">Send a test alert</button>
     </div>
-    <p class="sub" id="alMsg" role="status"></p>
     <p class="sub">Alerts are predictions from train times, not a sensor on the gate. Goods trains are not included.</p>
     <button class="btn" id="alDone" style="width:100%">Done</button>
   </div>
@@ -1589,7 +1594,31 @@ function paintBell() {
   $('btnBell').title = alertsOn() ? 'Alerts are on' : 'Alert me when the gate changes';
   $('btnBell').setAttribute('aria-pressed', alertsOn());
 }
-function alertMsg(text, bad) { $('alMsg').textContent = text || ''; $('alMsg').classList.toggle('bad', !!bad); }
+function alertMsg(text, bad) { $('alMsg').textContent = text || ''; $('alMsg').classList.toggle('bad', !!bad); $('alHelp').hidden = true; }
+// Once someone has tapped "Block", the phone will not show its question again.
+// Only they can undo it, so show exactly where, for the phone and browser in use.
+function blockedHelp() {
+  const ua = navigator.userAgent, app = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let title, steps;
+  if (/iPhone|iPad|iPod/.test(ua)) {
+    title = 'To allow alerts on this iPhone';
+    steps = ['Open the Settings app on the phone.', 'Tap Notifications, then find Gate Watch in the list.', 'Switch on Allow Notifications.'];
+  } else if (/Android/.test(ua) && app) {
+    title = 'To allow alerts for this app';
+    steps = ['Go to the home screen. Press and hold the Gate Watch icon, then tap App info (or the ⓘ).', 'Tap Notifications and switch them on.', 'If there is no such switch: open Chrome, tap ⋮ → Settings → Site settings → Notifications, find ' + location.hostname + ' and choose Allow.'];
+  } else if (/Android/.test(ua)) {
+    title = 'To allow alerts in this browser';
+    steps = ['Tap the small icon at the left end of the address bar, next to ' + location.hostname + '.', 'Tap Permissions, then Notifications.', 'Choose Allow.'];
+  } else {
+    title = 'To allow alerts in this browser';
+    steps = ['Click the small icon at the left end of the address bar.', 'Find Notifications in the list.', 'Change it to Allow.'];
+  }
+  steps.push('Come back here and tap "Send me alerts" again.');
+  $('alHelpT').textContent = title;
+  $('alHelpL').replaceChildren(...steps.map((t) => el('li', null, t)));
+  $('alHelp').hidden = false;
+  $('alMsg').scrollIntoView({ block: 'nearest' });
+}
 const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 async function postJson(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -1640,6 +1669,10 @@ $('btnBell').onclick = () => {
     alertMsg(ios ? 'On iPhone, first add Gate Watch to your Home Screen (Share button → Add to Home Screen), then open it from there to turn alerts on.' : 'This browser cannot receive alerts. Try Chrome.', true);
   }
   $('alertSheet').hidden = false;
+  if (pushCapable() && Notification.permission === 'denied') {   // already blocked: show the way out straight away
+    alertMsg('Alerts are blocked on this phone. The phone will not ask again, so allow them like this:', true);
+    blockedHelp();
+  }
 };
 $('alDone').onclick = () => { $('alertSheet').hidden = true; };
 $('alertSheet').onclick = (e) => { if (e.target === $('alertSheet')) $('alertSheet').hidden = true; };
@@ -1649,7 +1682,8 @@ $('alOn').onchange = async () => {
   alertMsg('Turning alerts on…');
   try {
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-    if (perm !== 'granted') throw new Error('Notifications are blocked for this app. Allow them in the phone\'s settings, then try again.');
+    if (perm === 'default') throw new Error('You closed the question without choosing. Tap "Send me alerts" again and choose Allow.');
+    if (perm !== 'granted') { const err = new Error('Alerts are blocked on this phone. The phone will not ask again, so allow them like this:'); err.blocked = true; throw err; }
     await syncAlerts(true);
     localStorage.setItem(ALERT_KEY, '1');
     track('alerts_on'); trackUser({ alerts: 'on' });
@@ -1659,6 +1693,7 @@ $('alOn').onchange = async () => {
     localStorage.setItem(ALERT_KEY, '0');
     track('alerts_failed', { reason: String(e.message || '').slice(0, 80) });
     alertMsg(e.message || 'Could not turn alerts on.', true);
+    if (e.blocked) blockedHelp();
   }
   paintBell(); paintSheet();
 };
