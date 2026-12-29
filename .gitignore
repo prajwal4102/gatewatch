@@ -3,6 +3,8 @@
 # learned routes and timetables (rebuilt automatically)
 cache/
 node_modules/
+# Play Store build folder: holds the app signing key, never publish it
+playstore/
 *.log
 .DS_Store
 # editor/assistant settings

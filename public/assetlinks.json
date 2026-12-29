@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.bnpgroup.gatewatch",
+      "sha256_cert_fingerprints": [
+        "B2:52:E6:97:D2:CB:CA:32:62:19:E8:98:DB:54:D7:B1:91:A0:04:0D:F7:7E:EF:3F:A0:E6:2B:42:56:3F:56:29"
+      ]
+    }
+  }
+]

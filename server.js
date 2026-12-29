@@ -140,6 +140,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8'), 'text/html');
     }
+    // pages and files the Play Store app needs: the privacy policy, and proof that the site and the app belong together
+    if (req.method === 'GET' && url.pathname === '/privacy') {
+      return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'privacy.html'), 'utf8'), 'text/html');
+    }
+    if (req.method === 'GET' && url.pathname === '/.well-known/assetlinks.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'assetlinks.json')));
+    }
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, source: SOURCE });
     // files the installed app (PWA) needs
     const STATIC = { '/manifest.webmanifest': 'application/manifest+json', '/sw.js': 'text/javascript', '/icons/icon-192.png': 'image/png', '/icons/icon-512.png': 'image/png', '/icons/badge-96.png': 'image/png' };
