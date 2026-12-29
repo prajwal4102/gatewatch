@@ -37,6 +37,31 @@ function fitLayout() {
 }
 fitLayout();
 </script>
+<script>
+// Google Analytics: anonymous usage only. No location and no phone id are sent.
+// Only the live site loads Google's script; anywhere else the events just queue up unsent.
+var GA_ID = 'G-ER3F5396SE';
+window.dataLayer = window.dataLayer || [];
+function gtag() { dataLayer.push(arguments); }
+function track(name, params) { try { gtag('event', name, params || {}); } catch (e) {} }
+function trackUser(props) { try { gtag('set', 'user_properties', props); } catch (e) {} }
+gtag('js', new Date());
+gtag('config', GA_ID);
+if (location.hostname === 'gatewatch.bnpgroup.in') {
+  var gaTag = document.createElement('script');
+  gaTag.async = true; gaTag.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+  document.head.appendChild(gaTag);
+}
+addEventListener('error', function (e) { track('app_error', { message: String(e.message || '').slice(0, 100), line: e.lineno || 0 }); });
+addEventListener('unhandledrejection', function (e) { track('app_error', { message: String((e.reason && e.reason.message) || e.reason || '').slice(0, 100), line: 0 }); });
+// every tap on a button or link, by its name
+document.addEventListener('click', function (e) {
+  var b = e.target && e.target.closest && e.target.closest('button, a, [role="button"]');
+  if (!b) return;
+  var name = b.id || (b.dataset.go && 'tab_' + b.dataset.go) || (b.dataset.lang && 'lang_' + b.dataset.lang) || b.getAttribute('aria-label') || (b.className && String(b.className).split(' ')[0]) || 'unnamed';
+  track('tap', { target: String(name).slice(0, 40) });
+}, true);
+</script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -354,7 +379,8 @@ fitLayout();
     <button class="mrow" id="mIssue"><span>Report an issue<small>something is wrong or broken</small></span><b>›</b></button>
     <button class="mrow" id="mIdea"><span>Suggest a feature<small>an idea to make the app better</small></span><b>›</b></button>
     <button class="mrow" id="mInstall"><span>Install the app<small>put it on your home screen</small></span><b>›</b></button>
-    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 22</p>
+    <p class="sub" style="margin:14px 0 0">Anonymous usage statistics are collected with Google Analytics. The app does not send your location to Google.</p>
+    <p class="sub" id="ver" style="margin:14px 0">Gate Watch · version 23</p>
     <button class="btn" id="menuDone" style="width:100%">Close</button>
   </div>
 </div>
@@ -630,6 +656,7 @@ function blank() {
 }
 const mapVisible = () => wide.matches || document.body.dataset.tab === 'map';
 function setTab(t) {
+  if (document.body.dataset.tab !== t) track('tab_view', { tab: t });
   document.body.dataset.tab = t;
   $('tabs').querySelectorAll('button').forEach((b) => { const on = b.dataset.go === t; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
   scrollTo(0, 0);
@@ -643,6 +670,7 @@ addEventListener('resize', refit);
 function setSize(d) {
   const now = +document.documentElement.dataset.size, next = Math.max(0, Math.min(3, now + d));
   localStorage.setItem('gatewatch.size', next);
+  track('text_size', { value: next });
   fitLayout();
   $('btnSmaller').disabled = next === 0; $('btnBigger').disabled = next === 3;
   if (!$('view').hidden) { if (mapVisible()) drawViewMap(loadCfg()); paint(); }
@@ -1004,6 +1032,7 @@ async function sendFeedback(right, actual) {
     if (gateKey(cfg) !== fbShown.key || !fbCanAsk(fbShown.key, fbShown.state)) { $('fbCard').hidden = true; return; }
     await postJson('/api/feedback', { cfg, shown: fbShown.state, big: fbShown.big, right, actual: actual || null, device: fbDevice() });
     fbRemember(fbShown.key, fbShown.state);
+    track('feedback', { right: right ? 'yes' : 'no', state: fbShown.state, actual: actual || '', gate: cfg.gate.label || '' });
     fbThanks = true;
     $('fbAsk').hidden = true; $('fbWhich').hidden = true; $('fbQ').hidden = true;
     $('fbMsg').hidden = false;
@@ -1027,6 +1056,7 @@ function setTiming(field, d) {
   const next = Math.min(field === 'lead' ? 15 : 10, Math.max(field === 'lead' ? 1 : 0, cur + d));
   if (next === cur) return;
   c[field] = next;
+  track('timing_change', { field, value: next });
   localStorage.setItem(KEY, JSON.stringify(c));
   saveFavs(favs().map((x) => ({ ...x, [field]: next })));     // the same timing for every saved gate
   favData.clear();
@@ -1052,6 +1082,7 @@ const STATE_WORD = { open: 'said open', soon: 'said closing soon', closed: 'said
 async function openAccuracy() {
   closeMenu();
   const cfg = loadCfg();
+  track('accuracy_view', { gate: cfg.gate.label || '' });
   $('accGate').textContent = cfg.gate.label || 'Your gate';
   $('accBig').textContent = '…'; $('accSub').textContent = '';
   $('accBy').textContent = ''; $('accLatest').textContent = ''; $('accLatestH').hidden = true;
@@ -1126,6 +1157,7 @@ async function sendNote() {
     const c = loadCfg();
     await postJson('/api/note', { kind: noteKind, text: msg, gate: c ? c.gate.label || '' : '', version: ($('ver').textContent.match(/\d+/) || [''])[0], lang: LANG });
     $('noteMsg').textContent = 'Thanks, sent.';
+    track('note_sent', { kind: noteKind });
     setTimeout(() => { $('noteSheet').hidden = true; }, 1200);
   } catch (e) { $('noteMsg').textContent = e.message; $('noteSend').disabled = false; }
 }
@@ -1143,6 +1175,8 @@ function addFav(cfg) {
 }
 function removeFav(k) {
   saveFavs(favs().filter((x) => gateKey(x) !== k));
+  track('gate_remove', { saved_gates: favs().length });
+  trackUser({ saved_gates: favs().length });
   favData.delete(k);
   paintFavs();
   refreshAlerts();
@@ -1201,6 +1235,8 @@ function watchGate(cfg) {
   if (last && lastKey) favData.set(lastKey, { j: last, at: lastAt });   // keep the gate we are leaving up to date in the list
   addFav(cfg);
   localStorage.setItem(KEY, JSON.stringify(cfg));
+  track('gate_set', { gate: cfg.gate.label || '', line: cfg.s1.code + '-' + cfg.s2.code, saved_gates: favs().length });
+  trackUser({ saved_gates: favs().length });
   if (pickMap) pickMap.closePopup();
   if (viewMap) viewMap.closePopup();
   if (location.hash === '#setup') history.replaceState(null, '', location.pathname);
@@ -1213,6 +1249,7 @@ function watchGate(cfg) {
 let popSeq = 0;
 async function gatePopup(map, c, title, cfg, watch) {
   const seq = ++popSeq;
+  track('gate_peek', { gate: String(title || '').replace(/^Your gate · /, '').slice(0, 60) });
   const box = el('div', 'gpop');
   const st = el('div', 'st none');
   const small = el('small', null, 'Checking'), big = el('b', null, '…');
@@ -1379,6 +1416,7 @@ function paint() {
     + ((last.warnings || []).length ? ' · ' + last.warnings.join(' · ') : '');
 
   if (prevState && prevState !== v.state) notify(v.state, d.big, d.why);
+  if (prevState !== v.state) track('status_shown', { state: v.state, first: prevState ? 'no' : 'yes', gate: cfg.gate.label || '' });
   prevState = v.state;
 }
 
@@ -1581,6 +1619,7 @@ async function syncAlerts(create) {
 }
 async function alertsOff() {
   localStorage.setItem(ALERT_KEY, '0');
+  track('alerts_off'); trackUser({ alerts: 'off' });
   paintBell();
   try {
     const sub = await currentSub();
@@ -1613,10 +1652,12 @@ $('alOn').onchange = async () => {
     if (perm !== 'granted') throw new Error('Notifications are blocked for this app. Allow them in the phone\'s settings, then try again.');
     await syncAlerts(true);
     localStorage.setItem(ALERT_KEY, '1');
+    track('alerts_on'); trackUser({ alerts: 'on' });
     const n = favs().length;
     alertMsg(n > 1 ? `Alerts are on for your ${n} gates.` : 'Alerts are on for ' + (loadCfg().gate.label || 'your gate') + '.');
   } catch (e) {
     localStorage.setItem(ALERT_KEY, '0');
+    track('alerts_failed', { reason: String(e.message || '').slice(0, 80) });
     alertMsg(e.message || 'Could not turn alerts on.', true);
   }
   paintBell(); paintSheet();
@@ -1684,7 +1725,7 @@ $('noteSend').onclick = sendNote;
 for (const id of ['favSheet', 'noteSheet']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).hidden = true; });
 $('langSeg').querySelectorAll('button').forEach((b) => {
   b.classList.toggle('on', b.dataset.lang === LANG);
-  b.onclick = () => { if (b.dataset.lang !== LANG) { localStorage.setItem('gatewatch.lang', b.dataset.lang); location.reload(); } };
+  b.onclick = () => { if (b.dataset.lang !== LANG) { track('language_change', { to: b.dataset.lang }); localStorage.setItem('gatewatch.lang', b.dataset.lang); location.reload(); } };
 });
 $('mInstall').onclick = () => { closeMenu(); localStorage.removeItem(INSTALL_KEY); paintInstall(); scrollTo(0, 0); };
 $('leadDown').onclick = () => setTiming('lead', -1); $('leadUp').onclick = () => setTiming('lead', 1);
@@ -1712,14 +1753,15 @@ const INSTALL_KEY = 'gatewatch.installHidden';
 const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let installEvent = null;
 function paintInstall() { $('installCard').hidden = isInstalled() || localStorage.getItem(INSTALL_KEY) === '1'; }
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; paintInstall(); });
-addEventListener('appinstalled', () => { localStorage.setItem(INSTALL_KEY, '1'); paintInstall(); });
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; paintInstall(); track('install_offered'); });
+addEventListener('appinstalled', () => { track('app_installed'); localStorage.setItem(INSTALL_KEY, '1'); paintInstall(); });
 $('btnInstallClose').onclick = () => { localStorage.setItem(INSTALL_KEY, '1'); paintInstall(); };
 $('btnInstall').onclick = async () => {
   if (installEvent) {                       // the browser offers its own install prompt
     installEvent.prompt();
     const choice = await installEvent.userChoice;
     installEvent = null;
+    track('install_choice', { outcome: (choice && choice.outcome) || 'unknown' });
     if (choice && choice.outcome === 'accepted') { localStorage.setItem(INSTALL_KEY, '1'); paintInstall(); }
     return;
   }
@@ -1734,6 +1776,8 @@ $('btnInstall').onclick = async () => {
   $('installCard').classList.add('help');
 };
 paintInstall();
+trackUser({ app_mode: isInstalled() ? 'installed' : 'browser', language: LANG, text_size: document.documentElement.dataset.size, alerts: alertsOn() ? 'on' : 'off', saved_gates: favs().length, has_gate: loadCfg() ? 'yes' : 'no' });
+track('app_open', { app_mode: isInstalled() ? 'installed' : 'browser', language: LANG });
 
 route();
 </script>
